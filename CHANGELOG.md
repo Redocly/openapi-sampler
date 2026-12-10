@@ -1,5 +1,11 @@
 # openapi-sampler
 
+## 1.7.12
+
+### Patch Changes
+
+- 1d41383: Fixed security vulnerability `GHSA-7cfw-w2rf-f3jc` by updating `fast-xml-parser` to 5.12.1.
+
 ## 1.7.11
 
 ### Patch Changes
