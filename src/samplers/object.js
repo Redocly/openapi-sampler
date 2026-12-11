@@ -60,7 +60,11 @@ export function sampleObject(schema, options = {}, spec, context) {
     if (nameSchema?.enum?.length) {
       names = nameSchema.enum.filter(isAdditional).slice(0, 2);
     } else if (nameSchema && (nameSchema.const !== undefined || nameSchema.format || (nameSchema.pattern && options.enablePatterns))) {
-      names = [traverse({ type: 'string', ...nameSchema }, options, spec).value].filter(isAdditional);
+      const sampled = [traverse({ type: 'string', ...nameSchema }, options, spec).value].filter(isAdditional);
+      // A format or a pattern gives one name, so the default names fill the rest of minProperties
+      const present = Object.values(res).filter(value => value !== SKIP_SYMBOL).length + sampled.length;
+      const missing = nameSchema.const !== undefined ? 0 : (schema.minProperties || 0) - present;
+      names = [...sampled, ...names.filter(isAdditional).slice(0, Math.max(missing, 0))];
     }
 
     for (const name of names) {
