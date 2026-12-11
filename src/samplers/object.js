@@ -55,10 +55,12 @@ export function sampleObject(schema, options = {}, spec, context) {
     let names = [`${String(propertyName)}1`, `${String(propertyName)}2`];
 
     const nameSchema = schema.propertyNames?.$ref ? resolveRef(schema.propertyNames, spec).referenced : schema.propertyNames;
+    // A name in `properties` is not an additional property
+    const isAdditional = name => !schema.properties || !Object.prototype.hasOwnProperty.call(schema.properties, name);
     if (nameSchema?.enum?.length) {
-      names = nameSchema.enum.slice(0, 2);
+      names = nameSchema.enum.filter(isAdditional).slice(0, 2);
     } else if (nameSchema && (nameSchema.const !== undefined || nameSchema.format || (nameSchema.pattern && options.enablePatterns))) {
-      names = [traverse({ type: 'string', ...nameSchema }, options, spec).value];
+      names = [traverse({ type: 'string', ...nameSchema }, options, spec).value].filter(isAdditional);
     }
 
     for (const name of names) {

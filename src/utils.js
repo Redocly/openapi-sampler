@@ -175,22 +175,53 @@ export function resolveRef(schema, spec) {
   return { pointer, referenced };
 }
 
+let valuesByRef = new WeakMap();
+let keysBySchema = new WeakMap();
+
+export function clearLookupTables() {
+  valuesByRef = new WeakMap();
+  keysBySchema = new WeakMap();
+}
+
+// A table that is built once for a sample() call, because every oneOf and anyOf sample reads it. The first entry of a key wins.
+function lookupTable(tables, owner, entries) {
+  let table = tables.get(owner);
+  if (!table) {
+    table = new Map();
+    for (const [key, value] of entries()) {
+      if (!table.has(key)) {
+        table.set(key, value);
+      }
+    }
+    tables.set(owner, table);
+  }
+  return table;
+}
+
+function mappingRef(target) {
+  const ref = String(target);
+  return ref.startsWith('#') ? ref : `#/components/schemas/${ref}`;
+}
+
 // The discriminator value that selects the variant: the key of its mapping entry, else the name of its schema.
 // A variant that is not a $ref (a dereferenced document) is found in the spec by identity.
 function discriminatorValueOf(discriminator, variant, spec) {
-  const isVariant = ref => ref === variant.$ref
-    || (!!spec && JsonPointer.has(spec, refPointer(ref)) && JsonPointer.get(spec, refPointer(ref)) === variant);
-  for (const [value, target] of Object.entries(discriminator.mapping || {})) {
-    const ref = String(target);
-    if (isVariant(ref.startsWith('#') ? ref : `#/components/schemas/${ref}`)) {
-      return value;
-    }
-  }
+  const mapping = discriminator.mapping && typeof discriminator.mapping === 'object' ? discriminator.mapping : undefined;
   if (variant.$ref) {
-    return variant.$ref.split('/').pop();
+    const values = mapping && lookupTable(valuesByRef, mapping, () => Object.entries(mapping).map(([value, target]) => [mappingRef(target), value]));
+    return values?.get(variant.$ref) ?? variant.$ref.split('/').pop();
   }
-  const schemas = spec?.components?.schemas || {};
-  return Object.keys(schemas).find(name => schemas[name] === variant);
+  if (!spec) {
+    return undefined;
+  }
+  const values = mapping && lookupTable(keysBySchema, mapping, () => Object.entries(mapping)
+    .map(([value, target]) => [refPointer(mappingRef(target)), value])
+    .filter(([pointer]) => JsonPointer.has(spec, pointer))
+    .map(([pointer, value]) => [JsonPointer.get(spec, pointer), value]));
+  const schemas = spec.components?.schemas;
+  return values?.get(variant) ?? (schemas && typeof schemas === 'object'
+    ? lookupTable(keysBySchema, schemas, () => Object.entries(schemas).map(([name, schema]) => [schema, name])).get(variant)
+    : undefined);
 }
 
 // False when the schema gives the property a value of its own (const, example, default), or an enum without `value`
