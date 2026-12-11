@@ -728,6 +728,29 @@ describe('Integration', () => {
         expected = { a: 'string' }
         expect(result).toEqual(expected);
       });
+
+      it.each(['oneOf', 'anyOf'])('should stop at a schema that contains itself through %s', (keyword) => {
+        const node = { [keyword]: [] };
+        node[keyword].push({ type: 'object', properties: { not: node, items: node } }, { type: 'string' });
+
+        result = sample(node);
+
+        expect(result).toEqual({ not: {}, items: {} });
+      });
+
+      it.each(['oneOf', 'anyOf'])('should stop at an object that contains itself through %s in several properties', (keyword) => {
+        const node = { type: 'object', properties: { title: { type: 'string' } } };
+        node.properties.not = { [keyword]: [node, { type: 'string' }] };
+        node.properties.items = { [keyword]: [node, { type: 'string' }] };
+
+        result = sample(node);
+
+        expect(result).toEqual({
+          title: 'string',
+          not: { title: 'string', items: {} },
+          items: { title: 'string', not: {} },
+        });
+      });
     });
 
     describe('inferring type from root schema', () => {
@@ -1082,6 +1105,85 @@ describe('Integration', () => {
         huntingSkill: 'string'
       };
       expect(result).toEqual(expected);
+    });
+
+    const petSpec = ({ mapping, catType = { type: 'string' }, cat = {} } = {}) => ({
+      components: {
+        schemas: {
+          Pet: {
+            oneOf: [{ $ref: '#/components/schemas/Cat' }, { $ref: '#/components/schemas/Dog' }],
+            discriminator: { propertyName: 'petType', ...(mapping && { mapping }) },
+          },
+          Cat: {
+            type: 'object',
+            required: ['petType'],
+            properties: { petType: catType, meows: { type: 'boolean' } },
+            ...cat,
+          },
+          Dog: {
+            type: 'object',
+            required: ['petType'],
+            properties: { petType: { type: 'string' }, barks: { type: 'boolean' } },
+          },
+        },
+      },
+    });
+    const samplePet = (spec) => sample({ $ref: '#/components/schemas/Pet' }, {}, spec);
+    const mapping = { cat: '#/components/schemas/Cat', dog: '#/components/schemas/Dog' };
+
+    it('should set the discriminator property to the mapping key of the sampled schema', () => {
+      expect(samplePet(petSpec({ mapping }))).toEqual({ petType: 'cat', meows: true });
+    });
+
+    it('should read a mapping value that is a schema name', () => {
+      expect(samplePet(petSpec({ mapping: { cat: 'Cat', dog: 'Dog' } }))).toEqual({ petType: 'cat', meows: true });
+    });
+
+    it('should set the discriminator property to the schema name without a mapping', () => {
+      expect(samplePet(petSpec())).toEqual({ petType: 'Cat', meows: true });
+    });
+
+    it('should set the discriminator property for anyOf', () => {
+      const spec = petSpec({ mapping });
+      spec.components.schemas.Pet.anyOf = spec.components.schemas.Pet.oneOf;
+      delete spec.components.schemas.Pet.oneOf;
+
+      expect(samplePet(spec)).toEqual({ petType: 'cat', meows: true });
+    });
+
+    it.each([
+      ['with a mapping', mapping, 'cat'],
+      ['without a mapping', undefined, 'Cat'],
+    ])('should set the discriminator property of a dereferenced schema %s', (_title, mapping, petType) => {
+      const spec = petSpec({ mapping });
+      const { Pet, Cat, Dog } = spec.components.schemas;
+      Pet.oneOf = [Cat, Dog];
+
+      expect(sample(Pet, {}, spec)).toEqual({ petType, meows: true });
+    });
+
+    it('should take a value of the enum of the discriminator property that selects the schema', () => {
+      const spec = petSpec({ mapping, catType: { type: 'string', enum: ['dog', 'cat'] } });
+
+      expect(samplePet(spec)).toEqual({ petType: 'cat', meows: true });
+    });
+
+    it.each([
+      ['an enum without the schema name', { catType: { type: 'string', enum: ['cat'] } }],
+      ['a const', { catType: { const: 'cat' } }],
+      ['an example', { catType: { type: 'string', example: 'cat' } }],
+      ['a default', { catType: { type: 'string', default: 'cat' } }],
+      ['an enum in allOf', { cat: { allOf: [{ properties: { petType: { enum: ['cat'] } } }] } }],
+    ])('should keep the value of a discriminator property that has %s', (_title, options) => {
+      expect(samplePet(petSpec(options))).toEqual({ petType: 'cat', meows: true });
+    });
+
+    it('should keep the example of the sampled schema as it is', () => {
+      const example = { petType: 'kitten', meows: false };
+      const spec = petSpec({ mapping, cat: { example } });
+
+      expect(samplePet(spec)).toEqual({ petType: 'kitten', meows: false });
+      expect(example).toEqual({ petType: 'kitten', meows: false });
     });
   });
 

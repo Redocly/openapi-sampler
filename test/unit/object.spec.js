@@ -159,6 +159,40 @@ describe('sampleObject', () => {
     });
   });
 
+  it('should take the names of additionalProperties from the propertyNames enum', () => {
+    res = sampleObject({
+      propertyNames: {enum: ['Critical', 'High', 'Low']},
+      additionalProperties: {type: 'integer'}
+    });
+    expect(res).toEqual({Critical: 0, High: 0});
+  });
+
+  it('should resolve a $ref in propertyNames', () => {
+    const spec = {components: {schemas: {Severity: {type: 'string', enum: ['Critical']}}}};
+    res = sampleObject({
+      propertyNames: {$ref: '#/components/schemas/Severity'},
+      additionalProperties: {type: 'integer'}
+    }, {}, spec);
+    expect(res).toEqual({Critical: 0});
+  });
+
+  it.each([
+    ['const', {const: 'total'}, {}, 'total'],
+    ['format', {format: 'date'}, {}, '2019-08-24'],
+    ['pattern when patterns are enabled', {pattern: '^[A-Z]{3}$'}, {enablePatterns: true}, 'AAA'],
+  ])('should sample one name from the propertyNames %s', (_keyword, propertyNames, options, name) => {
+    res = sampleObject({propertyNames, additionalProperties: {type: 'integer'}}, options);
+    expect(res).toEqual({[name]: 0});
+  });
+
+  it.each([
+    ['only limits the length', {minLength: 1}, {}],
+    ['has a pattern and patterns are not enabled', {pattern: '^[A-Z]{3}$'}, {}],
+  ])('should keep the default names when propertyNames %s', (_title, propertyNames, options) => {
+    res = sampleObject({propertyNames, additionalProperties: {type: 'integer'}}, options);
+    expect(res).toEqual({property1: 0, property2: 0});
+  });
+
   it('should skip non-required properties if skipNonRequired=true', () => {
     res = sampleObject({
       properties: {
