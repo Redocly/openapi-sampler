@@ -1,5 +1,5 @@
 import { traverse } from '../traverse';
-import { applyXMLAttributes } from '../utils';
+import { applyXMLAttributes, resolveRef } from '../utils';
 import { SKIP_SYMBOL } from '../utils';
 
 export function sampleObject(schema, options = {}, spec, context) {
@@ -52,8 +52,24 @@ export function sampleObject(schema, options = {}, spec, context) {
 
   if (schema && typeof schema.additionalProperties === 'object') {
     const propertyName = schema.additionalProperties['x-additionalPropertiesName'] || 'property';
-    res[`${String(propertyName)}1`] = traverse(schema.additionalProperties, options, spec, { depth: depth + 1 }).value;
-    res[`${String(propertyName)}2`] = traverse(schema.additionalProperties, options, spec, { depth: depth + 1 }).value;
+    let names = [`${String(propertyName)}1`, `${String(propertyName)}2`];
+
+    const nameSchema = schema.propertyNames?.$ref ? resolveRef(schema.propertyNames, spec).referenced : schema.propertyNames;
+    // A name in `properties` is not an additional property
+    const isAdditional = name => !schema.properties || !Object.prototype.hasOwnProperty.call(schema.properties, name);
+    if (nameSchema?.enum?.length) {
+      names = nameSchema.enum.filter(isAdditional).slice(0, 2);
+    } else if (nameSchema && (nameSchema.const !== undefined || nameSchema.format || (nameSchema.pattern && options.enablePatterns))) {
+      const sampled = [traverse({ type: 'string', ...nameSchema }, options, spec).value].filter(isAdditional);
+      // A format or a pattern gives one name, so the default names fill the rest of minProperties
+      const present = Object.values(res).filter(value => value !== SKIP_SYMBOL).length + sampled.length;
+      const missing = nameSchema.const !== undefined ? 0 : (schema.minProperties || 0) - present;
+      names = [...sampled, ...names.filter(isAdditional).slice(0, Math.max(missing, 0))];
+    }
+
+    for (const name of names) {
+      res[name] = traverse(schema.additionalProperties, options, spec, { depth: depth + 1 }).value;
+    }
   }
 
   // Strictly enforce maxProperties constraint

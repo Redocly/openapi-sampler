@@ -8,13 +8,15 @@ Tool for generation samples based on OpenAPI payload/response schema
 
 - Deterministic (given a particular input, will always produce the same output)
 - Supports compound keywords: `allOf`, `oneOf`, `anyOf`, `if/then/else`
-- Supports `additionalProperties` with [`x-additionalPropertiesName`](https://github.com/Redocly/redoc/blob/master/docs/redoc-vendor-extensions.md#x-additionalpropertiesname)
+- Supports `additionalProperties` with [`x-additionalPropertiesName`](https://github.com/Redocly/redoc/blob/master/docs/redoc-vendor-extensions.md#x-additionalpropertiesname), and takes their names from `propertyNames` (`enum`, `const`, `format` or `pattern`)
+- Sets the `discriminator` property of a `oneOf` or `anyOf` sample to the value that selects the sampled schema
 - Uses `const`, `examples`, `enum` and `default` where possible - in this order
 - Good array support: supports `contains`, `minItems`, `maxItems`, and tuples (`items` as an array)
 - Supports `minLength`, `maxLength`, `min`, `max`, `exclusiveMinimum`, `exclusiveMaximum`, ([limited](https://fakerjs.dev/api/helpers.html#fromregexp)) `pattern`
 - Supports the following `string` formats:
   - email
   - idn-email
+  - byte
   - password
   - date-time
   - date
@@ -66,7 +68,9 @@ Available options:
   Don't include `writeOnly` object properties
   - **quiet** - `boolean`
   Don't log console warning messages
-- **spec** - whole specification where the schema is taken from. Required only when schema may contain `$ref`. **spec** must not contain any external references
+  - **enablePatterns** - `boolean`
+  Sample a string that matches its `pattern`. A pattern that cannot be sampled gets the default string
+- **spec** - whole specification where the schema is taken from. Required only when schema may contain `$ref`. **spec** must not contain any external references. For a schema without `$ref` (a dereferenced document), **spec** is used to find the `discriminator` value of a sampled schema
 
 ## Example
 ```js
