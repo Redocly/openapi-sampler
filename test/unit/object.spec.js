@@ -207,6 +207,40 @@ describe('sampleObject', () => {
   });
 
   it.each([
+    ['format', {format: 'hostname'}, {}, 2, {'example.com': 0, property1: 0}],
+    ['pattern when patterns are enabled', {pattern: '^[a-z0-9_]+$'}, {enablePatterns: true}, 2, {a: 0, property1: 0}],
+    ['format when three names are needed', {format: 'hostname'}, {}, 3, {'example.com': 0, property1: 0, property2: 0}],
+  ])('should add default names to reach minProperties for the propertyNames %s', (_keyword, propertyNames, options, minProperties, expected) => {
+    res = sampleObject({minProperties, propertyNames, additionalProperties: {type: 'integer'}}, options);
+    expect(res).toEqual(expected);
+  });
+
+  it('should count the declared properties toward minProperties', () => {
+    res = sampleObject({
+      minProperties: 2,
+      properties: {id: {type: 'string'}},
+      propertyNames: {format: 'hostname'},
+      additionalProperties: {type: 'integer'},
+    });
+    expect(res).toEqual({id: 'string', 'example.com': 0});
+  });
+
+  it('should not add a default name that is a declared property', () => {
+    res = sampleObject({
+      minProperties: 3,
+      properties: {property1: {type: 'string'}},
+      propertyNames: {format: 'hostname'},
+      additionalProperties: {type: 'integer'},
+    });
+    expect(res).toEqual({property1: 'string', 'example.com': 0, property2: 0});
+  });
+
+  it('should not add default names to the propertyNames const', () => {
+    res = sampleObject({minProperties: 2, propertyNames: {const: 'total'}, additionalProperties: {type: 'integer'}});
+    expect(res).toEqual({total: 0});
+  });
+
+  it.each([
     ['only limits the length', {minLength: 1}, {}],
     ['has a pattern and patterns are not enabled', {pattern: '^[A-Z]{3}$'}, {}],
   ])('should keep the default names when propertyNames %s', (_title, propertyNames, options) => {

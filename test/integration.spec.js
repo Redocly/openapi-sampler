@@ -511,6 +511,20 @@ describe('Integration', () => {
         a: 'string',
       });
     });
+
+    it('should not count a skipped property toward minProperties', () => {
+      const schema = {
+        allOf: [{
+          type: 'object',
+          minProperties: 2,
+          properties: { id: { type: 'string', readOnly: true } },
+          propertyNames: { format: 'hostname' },
+          additionalProperties: { type: 'integer' },
+        }],
+      };
+      const result = sample(schema, { skipReadOnly: true });
+      expect(result).toEqual({ 'example.com': 0, property1: 0 });
+    });
   });
 
   describe('Inheritance', () => {
