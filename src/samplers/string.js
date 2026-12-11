@@ -1,7 +1,7 @@
 'use strict';
 
 import { ensureMinLength, toRFCDateTime, uuid } from '../utils';
-import * as faker from './string-regex';
+import { patternSample } from './string-regex';
 
 const passwordSymbols = 'qwerty!@#$%^123456';
 
@@ -44,8 +44,9 @@ function timeSample(min, max) {
 }
 
 function defaultSample(min, max, _propertyName, pattern, enablePatterns = false) {
-  if (pattern && enablePatterns) {
-    return faker.regexSample(pattern);
+  const sample = pattern && enablePatterns ? patternSample(pattern) : undefined;
+  if (sample !== undefined) {
+    return sample;
   }
   let res = ensureMinLength('string', min);
   if (max && res.length > max) {
@@ -104,6 +105,10 @@ function regexSample() {
   return '/regex/';
 }
 
+function byteSample() {
+  return 'c3RyaW5n'; // base64 of "string"
+}
+
 const stringFormats = {
   'email': emailSample,
   'idn-email': idnEmailSample, // https://tools.ietf.org/html/rfc6531#section-3.3
@@ -125,6 +130,7 @@ const stringFormats = {
   'json-pointer': jsonPointerSample,
   'relative-json-pointer': relativeJsonPointerSample, // https://tools.ietf.org/html/draft-handrews-relative-json-pointer-01
   'regex': regexSample,
+  'byte': byteSample,
 };
 
 export function sampleString(schema, options, spec, context) {

@@ -1,5 +1,5 @@
 import { traverse } from '../traverse';
-import { applyXMLAttributes } from '../utils';
+import { applyXMLAttributes, resolveRef } from '../utils';
 import { SKIP_SYMBOL } from '../utils';
 
 export function sampleObject(schema, options = {}, spec, context) {
@@ -52,8 +52,18 @@ export function sampleObject(schema, options = {}, spec, context) {
 
   if (schema && typeof schema.additionalProperties === 'object') {
     const propertyName = schema.additionalProperties['x-additionalPropertiesName'] || 'property';
-    res[`${String(propertyName)}1`] = traverse(schema.additionalProperties, options, spec, { depth: depth + 1 }).value;
-    res[`${String(propertyName)}2`] = traverse(schema.additionalProperties, options, spec, { depth: depth + 1 }).value;
+    let names = [`${String(propertyName)}1`, `${String(propertyName)}2`];
+
+    const nameSchema = schema.propertyNames?.$ref ? resolveRef(schema.propertyNames, spec).referenced : schema.propertyNames;
+    if (nameSchema?.enum?.length) {
+      names = nameSchema.enum.slice(0, 2);
+    } else if (nameSchema && (nameSchema.const !== undefined || nameSchema.format || (nameSchema.pattern && options.enablePatterns))) {
+      names = [traverse({ type: 'string', ...nameSchema }, options, spec).value];
+    }
+
+    for (const name of names) {
+      res[name] = traverse(schema.additionalProperties, options, spec, { depth: depth + 1 }).value;
+    }
   }
 
   // Strictly enforce maxProperties constraint

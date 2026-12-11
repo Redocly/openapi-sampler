@@ -1,7 +1,7 @@
 import { _samplers } from './openapi-sampler';
 import { allOfSample } from './allOf';
 import { inferType } from './infer';
-import { applyXMLAttributes, getResultForCircular, mergeDeep, popSchemaStack, resolveRef } from './utils';
+import { applyDiscriminator, applyXMLAttributes, getResultForCircular, mergeDeep, popSchemaStack, resolveRef } from './utils';
 
 let $refCache = {};
 // for circular JS references we use additional array and not object as we need to compare entire schemas and not strings
@@ -105,27 +105,11 @@ export function traverse(schema, options, spec, context) {
     if (schema.anyOf) {
       if (!options.quiet) console.warn('oneOf and anyOf are not supported on the same level. Skipping anyOf');
     }
-    popSchemaStack(seenSchemasStack, context);
-
-    // Make sure to pass down readOnly and writeOnly annotations from the parent
-    const firstOneOf = Object.assign({
-      readOnly: schema.readOnly,
-      writeOnly: schema.writeOnly
-    }, schema.oneOf[0]);
-
-    return traverseOneOrAnyOf(schema, firstOneOf)
+    return traverseOneOrAnyOf(schema, schema.oneOf[0]);
   }
 
   if (schema.anyOf && schema.anyOf.length) {
-    popSchemaStack(seenSchemasStack, context);
-
-    // Make sure to pass down readOnly and writeOnly annotations from the parent
-    const firstAnyOf = Object.assign({
-      readOnly: schema.readOnly,
-      writeOnly: schema.writeOnly
-    }, schema.anyOf[0]);
-
-    return traverseOneOrAnyOf(schema, firstAnyOf)
+    return traverseOneOrAnyOf(schema, schema.anyOf[0]);
   }
 
   if (schema.if && schema.then) {
@@ -159,20 +143,36 @@ export function traverse(schema, options, spec, context) {
     type: type
   };
 
-  function traverseOneOrAnyOf(schema, selectedSubSchema) {
-    const inferred = tryInferExample(schema);
-    if (inferred !== undefined) {
-      return inferred;
+  function traverseOneOrAnyOf(schema, variant) {
+    let result = tryInferExample(schema);
+    if (result === undefined) {
+      // Make sure to pass down readOnly and writeOnly annotations from the parent
+      const selectedSubSchema = Object.assign({
+        readOnly: schema.readOnly,
+        writeOnly: schema.writeOnly
+      }, variant);
+
+      const localExample = traverse({ ...schema, oneOf: undefined, anyOf: undefined }, options, spec, context);
+      let subSchemaExample;
+      if (seenSchemasStack.includes(variant)) {
+        subSchemaExample = getResultForCircular(inferType(variant));
+      } else {
+        // The variant is sampled as a copy, which the cycle check of traverse cannot recognise
+        seenSchemasStack.push(variant);
+        subSchemaExample = traverse(selectedSubSchema, options, spec, context);
+        seenSchemasStack.pop();
+      }
+      const isMergeable = typeof localExample.value === 'object' && typeof subSchemaExample.value === 'object';
+
+      result = applyDiscriminator(
+        isMergeable ? { ...subSchemaExample, value: mergeDeep(localExample.value, subSchemaExample.value) } : subSchemaExample,
+        schema.discriminator,
+        variant,
+        spec,
+      );
     }
-
-    const localExample = traverse({ ...schema, oneOf: undefined, anyOf: undefined }, options, spec, context);
-    const subSchemaExample = traverse(selectedSubSchema, options, spec, context);
-
-    if (typeof localExample.value === 'object' && typeof subSchemaExample.value === 'object') {
-      const mergedExample = mergeDeep(localExample.value, subSchemaExample.value);
-      return { ...subSchemaExample, value: mergedExample };
-    }
-
-    return subSchemaExample;
+    // The schema stays on the stack until here, so a variant that leads back to the schema is sampled as circular
+    popSchemaStack(seenSchemasStack, context);
+    return result;
   }
 }
