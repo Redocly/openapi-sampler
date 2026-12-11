@@ -1162,6 +1162,45 @@ describe('Integration', () => {
       expect(sample(Pet, {}, spec)).toEqual({ petType, meows: true });
     });
 
+    it.each([
+      ['a $ref', false],
+      ['a dereferenced schema', true],
+    ])('should take the first mapping key that points to the sampled schema for %s', (_title, dereferenced) => {
+      const spec = petSpec({ mapping: { cat: '#/components/schemas/Cat', kitten: 'Cat', dog: 'Dog' } });
+      const { Pet, Cat, Dog } = spec.components.schemas;
+      if (dereferenced) {
+        Pet.oneOf = [Cat, Dog];
+      }
+
+      expect(sample(dereferenced ? Pet : { $ref: '#/components/schemas/Pet' }, {}, spec)).toEqual({ petType: 'cat', meows: true });
+    });
+
+    it('should take the first name of a dereferenced schema that has two names', () => {
+      const spec = petSpec();
+      const { Pet, Cat, Dog } = spec.components.schemas;
+      spec.components.schemas.Kitten = Cat;
+      Pet.oneOf = [Cat, Dog];
+
+      expect(sample(Pet, {}, spec)).toEqual({ petType: 'Cat', meows: true });
+    });
+
+    it.each([
+      ['a $ref', false],
+      ['a dereferenced schema', true],
+    ])('should read a changed mapping in the next sample for %s', (_title, dereferenced) => {
+      const spec = petSpec({ mapping: { cat: '#/components/schemas/Cat' } });
+      const { Pet, Cat, Dog } = spec.components.schemas;
+      if (dereferenced) {
+        Pet.oneOf = [Cat, Dog];
+      }
+      const schema = dereferenced ? Pet : { $ref: '#/components/schemas/Pet' };
+      sample(schema, {}, spec);
+      delete Pet.discriminator.mapping.cat;
+      Pet.discriminator.mapping.kitten = '#/components/schemas/Cat';
+
+      expect(sample(schema, {}, spec)).toEqual({ petType: 'kitten', meows: true });
+    });
+
     it('should take a value of the enum of the discriminator property that selects the schema', () => {
       const spec = petSpec({ mapping, catType: { type: 'string', enum: ['dog', 'cat'] } });
 

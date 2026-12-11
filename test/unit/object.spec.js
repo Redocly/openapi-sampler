@@ -167,6 +167,27 @@ describe('sampleObject', () => {
     expect(res).toEqual({Critical: 0, High: 0});
   });
 
+  it.each([
+    ['a declared property', {}, {Critical: 'string', High: 0, Low: 0}],
+    ['a declared property that is skipped', {skipNonRequired: true}, {High: 0, Low: 0}],
+  ])('should not take the name of %s from propertyNames', (_title, options, expected) => {
+    res = sampleObject({
+      properties: {Critical: {type: 'string'}},
+      propertyNames: {enum: ['Critical', 'High', 'Low']},
+      additionalProperties: {type: 'integer'}
+    }, options);
+    expect(res).toEqual(expected);
+  });
+
+  it('should not take the name of a declared property from the propertyNames const', () => {
+    res = sampleObject({
+      properties: {total: {type: 'string'}},
+      propertyNames: {const: 'total'},
+      additionalProperties: {type: 'integer'}
+    });
+    expect(res).toEqual({total: 'string'});
+  });
+
   it('should resolve a $ref in propertyNames', () => {
     const spec = {components: {schemas: {Severity: {type: 'string', enum: ['Critical']}}}};
     res = sampleObject({
