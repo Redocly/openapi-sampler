@@ -136,7 +136,45 @@ describe('sampleString', () => {
   });
 
   it.each([
+    ['^[A-Z]{3}-[0-9]{4}$', 'AAA-0000'],
+    ['^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$', '00000000-0000-0000-0000-000000000000'],
+    ['^\\d{6,10}$', '000000'],
+    ['^[0-9]+\\.[0-9]{2}$', '0.00'],
+    ['^(-)?[0-9]+\\.[0-9]{3}$', '0.000'],
+    ['^\\+?[1-9]\\d{1,14}$', '10'],
+    ['^(cat|dog)s?$', 'cat'],
+    ['^(?<year>\\d{4})-(?<month>\\d{2})$', '0000-00'],
+    ['^\\w+@\\w+\\.[a-z]{2,}$', 'A@A.aa'],
+    ['^[\\w.-]+$', 'A'],
+    ['^(ab){2,3}$', 'abab'],
+    ['id-\\d+', 'id-0'],
+  ])('should generate a string that matches the pattern %s', (pattern, expected) => {
+    res = sampleString({pattern}, {enablePatterns: true});
+    expect(res).toBe(expected);
+    expect(res).toMatch(new RegExp(pattern, 'u'));
+  });
+
+  it.each([
+    ['a lookahead', '^(?=.*\\d)[a-z]+$'],
+    ['a backreference', '^(a)\\1$'],
+    ['a character outside ASCII', '^[\\u4e00-\\u9fa5]+$'],
+    ['an escaped bracket', '^\\$\\d+ \\(net\\)$'],
+    ['a syntax error', '[a-'],
+    ['a repetition of 1000 characters or more', '^[a-z]{1000}$'],
+    ['nested repetitions', '^((a{2}){30}){30}$'],
+  ])('should return the default string for a pattern with %s', (_title, pattern) => {
+    res = sampleString({pattern}, {enablePatterns: true});
+    expect(res).toBe('string');
+  });
+
+  it('should return base64 for format byte', () => {
+    res = sampleString({format: 'byte'});
+    expect(res).toBe('c3RyaW5n');
+  });
+
+  it.each([
     'email',
+    'byte',
     // 'idn-email', // unsupported by ajv-formats
     // 'password', // unsupported by ajv-formats
     'date-time',

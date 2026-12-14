@@ -175,6 +175,89 @@ export function resolveRef(schema, spec) {
   return { pointer, referenced };
 }
 
+let valuesByRef = new WeakMap();
+let keysBySchema = new WeakMap();
+
+export function clearLookupTables() {
+  valuesByRef = new WeakMap();
+  keysBySchema = new WeakMap();
+}
+
+// A table that is built once for a sample() call, because every oneOf and anyOf sample reads it. The first entry of a key wins.
+function lookupTable(tables, owner, entries) {
+  let table = tables.get(owner);
+  if (!table) {
+    table = new Map();
+    for (const [key, value] of entries()) {
+      if (!table.has(key)) {
+        table.set(key, value);
+      }
+    }
+    tables.set(owner, table);
+  }
+  return table;
+}
+
+function mappingRef(target) {
+  const ref = String(target);
+  return ref.startsWith('#') ? ref : `#/components/schemas/${ref}`;
+}
+
+// The discriminator value that selects the variant: the key of its mapping entry, else the name of its schema.
+// A variant that is not a $ref (a dereferenced document) is found in the spec by identity.
+function discriminatorValueOf(discriminator, variant, spec) {
+  const mapping = discriminator.mapping && typeof discriminator.mapping === 'object' ? discriminator.mapping : undefined;
+  if (variant.$ref) {
+    const values = mapping && lookupTable(valuesByRef, mapping, () => Object.entries(mapping).map(([value, target]) => [mappingRef(target), value]));
+    return values?.get(variant.$ref) ?? variant.$ref.split('/').pop();
+  }
+  if (!spec) {
+    return undefined;
+  }
+  const values = mapping && lookupTable(keysBySchema, mapping, () => Object.entries(mapping)
+    .map(([value, target]) => [refPointer(mappingRef(target)), value])
+    .filter(([pointer]) => JsonPointer.has(spec, pointer))
+    .map(([pointer, value]) => [JsonPointer.get(spec, pointer), value]));
+  const schemas = spec.components?.schemas;
+  return values?.get(variant) ?? (schemas && typeof schemas === 'object'
+    ? lookupTable(keysBySchema, schemas, () => Object.entries(schemas).map(([name, schema]) => [schema, name])).get(variant)
+    : undefined);
+}
+
+// False when the schema gives the property a value of its own (const, example, default), or an enum without `value`
+function leavesPropertyFree(schema, propertyName, value, spec, seen = []) {
+  if (!schema || typeof schema !== 'object' || seen.includes(schema.$ref || schema)) {
+    return true;
+  }
+  seen.push(schema.$ref || schema);
+  if (schema.$ref) {
+    return leavesPropertyFree(resolveRef(schema, spec).referenced, propertyName, value, spec, seen);
+  }
+  if (schema.example !== undefined) {
+    return false;
+  }
+  const declared = schema.properties?.[propertyName];
+  const property = declared?.$ref ? resolveRef(declared, spec).referenced : declared;
+  if (property && (property.enum ? !property.enum.includes(value) : hasOwnValue(property))) {
+    return false;
+  }
+  return (schema.allOf || []).every(child => leavesPropertyFree(child, propertyName, value, spec, seen));
+}
+
+// The sample of a oneOf or anyOf variant, with the discriminator property set to the value that selects the variant.
+// The value that the variant itself gives to the property is kept.
+export function applyDiscriminator(result, discriminator, variant, spec) {
+  const propertyName = discriminator?.propertyName;
+  if (!propertyName || result.value?.[propertyName] === undefined || !variant || typeof variant !== 'object') {
+    return result;
+  }
+  const value = discriminatorValueOf(discriminator, variant, spec);
+  if (value === undefined || !leavesPropertyFree(variant, propertyName, value, spec)) {
+    return result;
+  }
+  return { ...result, value: { ...result.value, [propertyName]: value } };
+}
+
 // The xml of a $ref, named after the referenced component when it has no xml.name.
 // traverse() never resolves a $ref under a value it takes as is (example, default, const, enum or examples),
 // so here the $ref may be missing or external: then there is no xml to use.

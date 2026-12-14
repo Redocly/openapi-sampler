@@ -358,3 +358,65 @@ export function regexSample(pattern) {
 
   return pattern;
 }
+
+const CLASS_ESCAPES = { d: '0-9', w: 'A-Za-z0-9_' };
+
+function withoutEscapes(pattern) {
+  let result = '';
+  let inClass = false;
+  for (let i = 0; i < pattern.length; i++) {
+    const char = pattern[i];
+    if (char !== '\\') {
+      if (char === '[') inClass = true;
+      if (char === ']') inClass = false;
+      result += char;
+      continue;
+    }
+    const escaped = pattern[++i];
+    if (CLASS_ESCAPES[escaped]) {
+      result += inClass ? CLASS_ESCAPES[escaped] : `[${CLASS_ESCAPES[escaped]}]`;
+    } else if (escaped === 's') {
+      result += ' ';
+    } else if (escaped === undefined || /[A-Za-z0-9]/.test(escaped)) {
+      throw new Error('Unsupported escape.');
+    } else {
+      // regexSample repeats only letters, digits and classes
+      result += !inClass && /[?*+{]/.test(pattern[i + 1]) ? `[${escaped}]` : escaped;
+    }
+  }
+  return result;
+}
+
+const GROUP_REG = /\((?:\?:|\?<[A-Za-z]\w*>)?([^()]*)\)(?:\{(\d+)(?:,(\d+)|)\}|(\?|\*|\+))?/;
+
+function withoutGroups(pattern) {
+  let token = pattern.match(GROUP_REG);
+  while (token != null) {
+    const repetitions = getRepetitionsBasedOnQuantifierParameters(token[4], token[2], token[3]);
+    pattern =
+      pattern.slice(0, token.index) +
+      token[1].split('|')[0].repeat(repetitions) +
+      pattern.slice(token.index + token[0].length);
+    if (pattern.length > 1000) {
+      throw new Error('Pattern is too long.');
+    }
+    token = pattern.match(GROUP_REG);
+  }
+  return pattern.split('|')[0];
+}
+
+/**
+ * Returns a string that matches the pattern, or undefined when regexSample cannot produce one.
+ */
+export function patternSample(pattern) {
+  try {
+    if (/\{\d{4,}/.test(pattern)) {
+      return undefined;
+    }
+    const atLeast = pattern.replace(/\{(\d+),\}/g, '{$1}');
+    const sample = regexSample(withoutGroups(withoutEscapes(atLeast)));
+    return new RegExp(pattern).test(sample) ? sample : undefined;
+  } catch {
+    return undefined;
+  }
+}
