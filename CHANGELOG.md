@@ -1,5 +1,16 @@
 # openapi-sampler
 
+## 1.7.12
+
+### Patch Changes
+
+- 1d41383: Fixed security vulnerability `GHSA-7cfw-w2rf-f3jc` by updating `fast-xml-parser` to 5.12.1.
+- 558f12b: Fixed the `discriminator` property of a `oneOf` or `anyOf` sample. It now gets the `mapping` key of the sampled schema, or the schema name when there is no mapping, instead of a plain string sample.
+- 558f12b: Fixed the sample of a `format: byte` string, which was not valid base64.
+- 558f12b: Fixed `enablePatterns` samples that did not match the pattern when it had groups, alternatives, or escapes such as `\d`. A pattern that cannot be sampled now gets the default string.
+- 558f12b: Fixed the names of sampled `additionalProperties`. They now come from `propertyNames` when it has an `enum`, a `const`, a `format`, or a `pattern` with `enablePatterns`.
+- 558f12b: Fixed very large samples for a schema without `$ref` that contains itself through `oneOf` or `anyOf`.
+
 ## 1.7.11
 
 ### Patch Changes
