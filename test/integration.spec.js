@@ -1071,6 +1071,81 @@ describe('Integration', () => {
     });
   });
 
+  describe('maxSampleNodes', () => {
+    const chain = {
+      type: 'object',
+      properties: {
+        a: {
+          type: 'object',
+          properties: {
+            b: {
+              type: 'object',
+              properties: {
+                c: { type: 'object', properties: { d: { type: 'string' } } },
+              },
+            },
+          },
+        },
+      },
+    };
+
+    // Each schema has an `id` and a $ref to each of the other schemas
+    function linkedSpec(count) {
+      const schemas = {};
+      for (let i = 0; i < count; i++) {
+        const properties = { id: { type: 'string' } };
+        for (let j = 0; j < count; j++) {
+          if (j !== i) properties[`E${j}`] = { $ref: `#/components/schemas/E${j}` };
+        }
+        schemas[`E${i}`] = { type: 'object', properties };
+      }
+      return { components: { schemas } };
+    }
+
+    it('should not change a sample that fits', () => {
+      result = sample(chain, { maxSampleNodes: 5 });
+      expect(result).toEqual({ a: { b: { c: { d: 'string' } } } });
+    });
+
+    it('should sample to the largest depth that fits', () => {
+      result = sample(chain, { maxSampleNodes: 3 });
+      expect(result).toEqual({ a: { b: { c: {} } } });
+    });
+
+    it('should count from maxSampleDepth down', () => {
+      result = sample(chain, { maxSampleDepth: 2, maxSampleNodes: 3 });
+      expect(result).toEqual({ a: { b: {} } });
+    });
+
+    it('should keep the properties of the root schema when they alone exceed the limit', () => {
+      schema = {
+        type: 'object',
+        properties: { a: { type: 'string' }, b: { type: 'string' }, c: { type: 'string' } },
+      };
+      result = sample(schema, { maxSampleNodes: 2 });
+      expect(result).toEqual({ a: 'string', b: 'string', c: 'string' });
+    });
+
+    it('should limit a sample of schemas that all refer to each other', () => {
+      const spec = linkedSpec(10);
+      schema = { $ref: '#/components/schemas/E0' };
+      result = sample(schema, { maxSampleDepth: 8, maxSampleNodes: 1000 }, spec);
+      expect(result).toEqual(sample(schema, { maxSampleDepth: 3 }, spec));
+      expect(Object.keys(result)).toEqual(['id', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9']);
+    });
+
+    it('should not limit the next sample', () => {
+      sample(chain, { maxSampleNodes: 3 });
+      result = sample(chain);
+      expect(result).toEqual({ a: { b: { c: { d: 'string' } } } });
+    });
+
+    it('should limit an xml sample', () => {
+      result = sample(chain, { format: 'xml', maxSampleNodes: 3 });
+      expect(result).toEqual(sample(chain, { format: 'xml', maxSampleDepth: 3 }));
+    });
+  });
+
   describe('discriminator', () => {
     it('should support discriminator', () => {
       schema = {

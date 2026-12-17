@@ -6,11 +6,20 @@ import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultFor
 let $refCache = {};
 // for circular JS references we use additional array and not object as we need to compare entire schemas and not strings
 let seenSchemasStack = [];
+let nodesLeft = Infinity;
+
+export class SampleTooLargeError extends Error {}
 
 export function clearCache() {
   $refCache = {};
   seenSchemasStack = [];
+  nodesLeft = Infinity;
   clearLookupTables();
+}
+
+// Until the next clearCache, traverse throws SampleTooLargeError when it samples more schema nodes than this
+export function limitSampledNodes(count) {
+  nodesLeft = count;
 }
 
 function inferExample(schema) {
@@ -54,6 +63,8 @@ export function traverse(schema, options, spec, context) {
     popSchemaStack(seenSchemasStack, context);
     return getResultForCircular(inferType(schema));
   }
+
+  if (--nodesLeft < 0) throw new SampleTooLargeError();
 
   if (schema.$ref) {
     const { pointer: ref, referenced } = resolveRef(schema, spec);

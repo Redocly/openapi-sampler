@@ -70,6 +70,8 @@ Available options:
   Don't log console warning messages
   - **enablePatterns** - `boolean`
   Sample a string that matches its `pattern`. A pattern that cannot be sampled gets the default string
+  - **maxSampleNodes** - `number`
+  The largest number of schema nodes that one sample can use. A sample that needs more is sampled to a smaller depth, until it fits. The properties of the root schema are always sampled. There is no limit by default
 - **spec** - whole specification where the schema is taken from. Required only when schema may contain `$ref`. **spec** must not contain any external references. For a schema without `$ref` (a dereferenced document), **spec** is used to find the `discriminator` value of a sampled schema
 
 ## Example
