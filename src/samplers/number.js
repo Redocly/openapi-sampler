@@ -51,8 +51,6 @@ function sampleNumberValue(schema) {
   return res;
 }
 
-// A fractional bound (e.g. `minimum: 2.5`) makes the sample above fractional, which is
-// not a valid integer. Round it to an integer that still satisfies the bounds.
 function toInteger(value, schema) {
   if (!Number.isFinite(value) || Number.isInteger(value)) {
     return value;
