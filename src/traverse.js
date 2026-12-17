@@ -10,16 +10,11 @@ let nodesLeft = Infinity;
 
 export class SampleTooLargeError extends Error {}
 
-export function clearCache() {
+export function clearCache(maxNodes = Infinity) {
   $refCache = {};
   seenSchemasStack = [];
-  nodesLeft = Infinity;
+  nodesLeft = maxNodes;
   clearLookupTables();
-}
-
-// Until the next clearCache, traverse throws SampleTooLargeError when it samples more schema nodes than this
-export function limitSampledNodes(count) {
-  nodesLeft = count;
 }
 
 function inferExample(schema) {

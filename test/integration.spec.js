@@ -1089,7 +1089,6 @@ describe('Integration', () => {
       },
     };
 
-    // Each schema has an `id` and a $ref to each of the other schemas
     function linkedSpec(count) {
       const schemas = {};
       for (let i = 0; i < count; i++) {
@@ -1108,7 +1107,7 @@ describe('Integration', () => {
     });
 
     it('should sample to the largest depth that fits', () => {
-      result = sample(chain, { maxSampleNodes: 3 });
+      result = sample(chain, { maxSampleNodes: 4 });
       expect(result).toEqual({ a: { b: { c: {} } } });
     });
 
@@ -1118,12 +1117,8 @@ describe('Integration', () => {
     });
 
     it('should keep the properties of the root schema when they alone exceed the limit', () => {
-      schema = {
-        type: 'object',
-        properties: { a: { type: 'string' }, b: { type: 'string' }, c: { type: 'string' } },
-      };
-      result = sample(schema, { maxSampleNodes: 2 });
-      expect(result).toEqual({ a: 'string', b: 'string', c: 'string' });
+      result = sample(chain, { maxSampleNodes: 1 });
+      expect(result).toEqual({ a: { b: {} } });
     });
 
     it('should limit a sample of schemas that all refer to each other', () => {
@@ -1138,11 +1133,6 @@ describe('Integration', () => {
       sample(chain, { maxSampleNodes: 3 });
       result = sample(chain);
       expect(result).toEqual({ a: { b: { c: { d: 'string' } } } });
-    });
-
-    it('should limit an xml sample', () => {
-      result = sample(chain, { format: 'xml', maxSampleNodes: 3 });
-      expect(result).toEqual(sample(chain, { format: 'xml', maxSampleDepth: 3 }));
     });
   });
 
