@@ -101,6 +101,8 @@ describe('sampleNumber', () => {
     expect(sampleNumber({type: 'integer', minimum: 2.5, maximum: 3, exclusiveMaximum: false})).toBe(3);
     expect(sampleNumber({type: 'integer', exclusiveMinimum: 0.5, exclusiveMaximum: 2})).toBe(1);
     expect(sampleNumber({type: 'integer', minimum: 2.5, maximum: 3.5, exclusiveMinimum: true})).toBe(3);
+    expect(sampleNumber({type: ['integer', 'null'], minimum: 2.5})).toBe(3);
+    expect(sampleNumber({type: 'integer', minimum: -0.5})).toBe(0);
   });
 
   it('should keep fractional samples for type number', () => {

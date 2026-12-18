@@ -1,6 +1,7 @@
 export function sampleNumber(schema) {
   const res = sampleNumberValue(schema);
-  return schema.type === 'integer' ? toInteger(res, schema) : res;
+  const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
+  return type === 'integer' ? toInteger(res, schema) : res;
 }
 
 function sampleNumberValue(schema) {
@@ -56,7 +57,7 @@ function toInteger(value, schema) {
     return value;
   }
   const up = Math.ceil(value);
-  return exceedsMaximum(up, schema) ? Math.floor(value) : up;
+  return (exceedsMaximum(up, schema) ? Math.floor(value) : up) || 0;
 }
 
 function exceedsMaximum(value, schema) {
