@@ -1387,6 +1387,7 @@ describe('XML', () => {
             properties: { name: { type: 'string' }, records },
           },
           Records: records,
+          RecordList: { type: 'array', items: { $ref: '#/components/schemas/Record' } },
         },
       },
     };
@@ -1456,12 +1457,13 @@ describe('XML', () => {
       const schema = {
         type: 'object',
         xml: { name: 'Doc' },
-        example: { element: ['a'], none: ['b'], unwrapped: ['c'], unnamed: ['d'] },
+        example: { element: ['a'], none: ['b'], unwrapped: ['c'], unnamed: ['d'], sameItems: ['e'] },
         properties: {
           element: { type: 'array', xml: { nodeType: 'element' }, items: tag },
           none: { type: 'array', xml: { nodeType: 'none', wrapped: true }, items: { type: 'string' } },
           unwrapped: { type: 'array', items: tag },
           unnamed: { type: 'array', items: { type: 'string' } },
+          sameItems: { type: 'array', items: tag },
         },
       };
 
@@ -1472,6 +1474,7 @@ describe('XML', () => {
           </element>
           <none>b</none>
           <tag>c</tag>
+          <tag>e</tag>
           <unnamed>d</unnamed>
         </Doc>
         "
@@ -1521,7 +1524,7 @@ describe('XML', () => {
       `);
     });
 
-    it('should wrap an array that any subschema declares for its key or index', () => {
+    it('should wrap an array as the first subschema that declares it for its key or index says', () => {
       const schema = {
         type: 'object',
         xml: { name: 'Doc' },
@@ -1529,14 +1532,18 @@ describe('XML', () => {
           oneOf: { records: [{ id: 1 }] },
           anyOf: { records: [{ id: 2 }] },
           allOf: { records: [{ id: 3 }] },
+          allOfXml: [{ id: 9 }],
+          allOfXmlOff: [{ id: 10 }],
           additional: { x: [{ id: 4 }] },
           pattern: { 'list-1': [{ id: 5 }], other: [{ id: 6 }] },
           prefix: [{ records: [{ id: 7 }] }, { records: [{ id: 8 }] }],
         },
         properties: {
-          oneOf: { oneOf: [{ type: 'object', properties: { records: { type: 'array' } } }, { type: 'object', properties: { records } }] },
+          oneOf: { oneOf: [{ type: 'object', properties: { records: { $ref: '#/components/schemas/RecordList' } } }, { type: 'object', properties: { records } }] },
           anyOf: { anyOf: [{ type: 'object' }, { $ref: '#/components/schemas/Order' }] },
           allOf: { allOf: [{ type: 'object' }, { $ref: '#/components/schemas/Order' }] },
+          allOfXml: { allOf: [{ $ref: '#/components/schemas/RecordList' }], xml: { wrapped: true } },
+          allOfXmlOff: { allOf: [{ $ref: '#/components/schemas/Records' }], xml: { wrapped: false } },
           additional: { type: 'object', additionalProperties: records },
           pattern: { type: 'object', patternProperties: { '^list-': records, '[': records } },
           prefix: { type: 'array', prefixItems: [{ type: 'object', properties: { records } }], items: { type: 'object' } },
@@ -1546,11 +1553,9 @@ describe('XML', () => {
       expect(sample(schema, options, spec)).toMatchInlineSnapshot(`
         "<Doc>
           <oneOf>
-            <records>
-              <Record>
-                <id>1</id>
-              </Record>
-            </records>
+            <Record>
+              <id>1</id>
+            </Record>
           </oneOf>
           <anyOf>
             <records>
@@ -1566,6 +1571,14 @@ describe('XML', () => {
               </Record>
             </records>
           </allOf>
+          <allOfXml>
+            <Record>
+              <id>9</id>
+            </Record>
+          </allOfXml>
+          <Record>
+            <id>10</id>
+          </Record>
           <additional>
             <x>
               <Record>

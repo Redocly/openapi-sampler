@@ -443,8 +443,7 @@ export function wrapLiteralArrays(value, schema, spec, name) {
   // A node holds the schemas that describe one place in the value
   const nodeFor = schemas => {
     const described = withSubschemas(schemas, spec);
-    const wrappedArray = described.find(candidate => isArraySchema(candidate) && resolveNodeType(candidate) === 'element');
-    return { schemas: described, arraySchema: wrappedArray ?? described.find(isArraySchema), children: new Map() };
+    return { schemas: described, arraySchema: firstArraySchema(described, spec), children: new Map() };
   };
 
   // A property or item finds its node once, so the items of an array share it
@@ -469,12 +468,13 @@ export function wrapLiteralArrays(value, schema, spec, name) {
         return toElement(item, itemNode, itemName).value;
       });
     }
-    const result = {};
+    const elements = new Map();
     for (const [key, item] of Object.entries(value)) {
-      const element = toElement(item, childNode(node, `properties/${key}`, schema => propertySchemas(schema, key)), key);
-      result[element.propertyName] = element.value;
+      const { propertyName, value: content } = toElement(item, childNode(node, `properties/${key}`, schema => propertySchemas(schema, key)), key);
+      // Two keys can give one element name, e.g. two unwrapped arrays of one component: keep the items of both
+      elements.set(propertyName, elements.has(propertyName) ? [elements.get(propertyName), content].flat() : content);
     }
-    return result;
+    return Object.fromEntries(elements);
   };
 
   // The value as an element named `name`, in the wrapper its array schema gives it
@@ -510,6 +510,21 @@ function withSubschemas(schemas, spec) {
   };
   schemas.forEach(visit);
   return [...found];
+}
+
+// The first schema that describes a value as an array, as the sampler takes the first oneOf or anyOf variant.
+// An array that an allOf references gets the xml next to the allOf.
+function firstArraySchema(schemas, spec) {
+  for (const schema of schemas) {
+    if (isArraySchema(schema)) {
+      return schema;
+    }
+    const array = schema.allOf && withSubschemas(schema.allOf, spec).find(isArraySchema);
+    if (array) {
+      return { ...array, xml: { ...array.xml, ...schema.xml } };
+    }
+  }
+  return undefined;
 }
 
 // The subschemas of an object schema for one property key
