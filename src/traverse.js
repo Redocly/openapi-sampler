@@ -6,11 +6,17 @@ import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultFor
 let $refCache = {};
 // for circular JS references we use additional array and not object as we need to compare entire schemas and not strings
 let seenSchemasStack = [];
+let nodesLeft = Infinity;
 
-export function clearCache() {
+export function clearCache(maxNodes = Infinity) {
   $refCache = {};
   seenSchemasStack = [];
+  nodesLeft = maxNodes;
   clearLookupTables();
+}
+
+export function isSampleCutOff() {
+  return nodesLeft < 0;
 }
 
 function inferExample(schema) {
@@ -42,6 +48,8 @@ function tryInferExample(schema) {
 }
 
 export function traverse(schema, options, spec, context) {
+  if (--nodesLeft < 0) return getResultForCircular(inferType(schema));
+
   // checking circular JS references by checking context
   // because context is passed only when traversing through nested objects happens
   if (context) {
