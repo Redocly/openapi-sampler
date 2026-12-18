@@ -22,7 +22,7 @@ export function isSampleCutOff() {
 // In an XML sample, an example, default, const or enum value gets its arrays wrapped as a sampled value does
 function wrapArraysForXml(value, schema, options, spec, context) {
   return options.format === 'xml' && value !== null && typeof value === 'object'
-    ? wrapLiteralArrays(value, schema, spec, context?.propertyName)
+    ? wrapLiteralArrays(value, schema, spec, context ? context.propertyName : options.xmlRootName)
     : value;
 }
 
@@ -76,10 +76,12 @@ export function traverse(schema, options, spec, context) {
 
     if ($refCache[ref] !== true) {
       $refCache[ref] = true;
-      const traverseResult = traverse(referenced, options, spec, context);
+      const refName = ref.split('/').pop();
+      // The element of a root $ref is named after it, so an example in it names its arrays after it too
+      const refOptions = context || options.format !== 'xml' ? options : { ...options, xmlRootName: referenced.xml?.name || refName };
+      const traverseResult = traverse(referenced, refOptions, spec, context);
       // In a composed allOf, a $ref's properties merge into one element; a $ref typed as an array keeps its own nodes
       if (options.format === 'xml' && !(context?.flattenXmlRef && traverseResult.type !== 'array')) {
-        const refName = ref.split('/').pop();
         const xmlContext = { ...context, propertyName: context?.propertyName || refName };
         const { propertyName, value } = applyXMLAttributes(traverseResult, referenced, xmlContext, spec);
         result = { ...traverseResult, value: { [propertyName || 'root']: value } };

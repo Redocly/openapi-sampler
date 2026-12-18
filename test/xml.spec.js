@@ -1481,7 +1481,7 @@ describe('XML', () => {
       `);
     });
 
-    it('should wrap the arrays in the items of an array in an example', () => {
+    it('should wrap the arrays in the items of an array in an example and put the items of an unwrapped one in its place', () => {
       const schema = {
         type: 'object',
         xml: { name: 'Doc' },
@@ -1498,6 +1498,12 @@ describe('XML', () => {
             items: { type: 'array', xml: { name: 'row', nodeType: 'element' }, items: { type: 'string', xml: { name: 'cell' } } },
           },
           matrix: { type: 'array', example: [['c']], items: { type: 'array', xml: { wrapped: true }, items: { type: 'string' } } },
+          tags: {
+            type: 'array',
+            xml: { wrapped: true },
+            example: [[['d', 'e']], [['f']]],
+            items: { type: 'array', items: { type: 'array', items: { type: 'string', xml: { name: 'tag' } } } },
+          },
         },
       };
 
@@ -1519,6 +1525,11 @@ describe('XML', () => {
           <matrix>
             <matrix>c</matrix>
           </matrix>
+          <tags>
+            <tag>d</tag>
+            <tag>e</tag>
+            <tag>f</tag>
+          </tags>
         </Doc>
         "
       `);
@@ -1645,14 +1656,20 @@ describe('XML', () => {
           schemas: {
             A: { allOf: [{ $ref: '#/components/schemas/B', allOf: [{}] }] },
             B: { allOf: [{ $ref: '#/components/schemas/A', allOf: [{}] }, { type: 'object', properties: { list } }] },
+            Grid: { type: 'array', items: { $ref: '#/components/schemas/Grid' } },
           },
         },
       };
       const schema = {
         type: 'object',
         xml: { name: 'Doc' },
-        example: { byRef: { list: ['a'] }, inline: { list: ['b'] }, variants: ['c'] },
-        properties: { byRef: { $ref: '#/components/schemas/A' }, inline, variants: { type: 'array', xml: { wrapped: true }, items: variant } },
+        example: { byRef: { list: ['a'] }, inline: { list: ['b'] }, variants: ['c'], grid: [['d']] },
+        properties: {
+          byRef: { $ref: '#/components/schemas/A' },
+          inline,
+          variants: { type: 'array', xml: { wrapped: true }, items: variant },
+          grid: { $ref: '#/components/schemas/Grid' },
+        },
       };
 
       expect(sample(schema, options, loopSpec)).toMatchInlineSnapshot(`
@@ -1670,6 +1687,7 @@ describe('XML', () => {
           <variants>
             <variants>c</variants>
           </variants>
+          <Grid>d</Grid>
         </Doc>
         "
       `);
@@ -1692,6 +1710,17 @@ describe('XML', () => {
             <Doc>b</Doc>
           </Doc>
         </Doc>
+        "
+      `);
+    });
+
+    it('should name the unnamed items of the arrays in an example of a root $ref after the $ref', () => {
+      const Grid = { type: 'array', example: [['a']], items: { type: 'array', xml: { wrapped: true }, items: { type: 'string' } } };
+
+      expect(sample({ $ref: '#/components/schemas/Grid' }, options, { components: { schemas: { Grid } } })).toMatchInlineSnapshot(`
+        "<Grid>
+          <Grid>a</Grid>
+        </Grid>
         "
       `);
     });

@@ -177,10 +177,12 @@ export function resolveRef(schema, spec) {
 
 let valuesByRef = new WeakMap();
 let keysBySchema = new WeakMap();
+let namingItemsByItems = new WeakMap();
 
 export function clearLookupTables() {
   valuesByRef = new WeakMap();
   keysBySchema = new WeakMap();
+  namingItemsByItems = new WeakMap();
 }
 
 // A table that is built once for a sample() call, because every oneOf and anyOf sample reads it. The first entry of a key wins.
@@ -312,13 +314,14 @@ function componentXml(schema, spec, seen = new Set()) {
   return isAnnotatedRef(schema) ? firstRefXml(schema.allOf, spec)?.xml ?? null : null;
 }
 
-// Names the items of a literal array as sampled items are named, else by fallbackName
+// Names the items of a literal array as sampled items are named, else by fallbackName.
+// An unwrapped array has no element, so the items of an unwrapped array item take its place.
 export function nameLiteralItems(values, schema, spec, fallbackName) {
-  const items = schema?.items;
+  const items = namingItems(schema?.items, spec);
   const item = getXMLAttributes({ xml: componentXml(items, spec) || items?.xml });
   return {
     name: item.name ? prefixed(item.name, item.prefix) : fallbackName,
-    values: values.map(value => withNamespace(value, item.prefix, item.namespace)),
+    values: values.flat(Infinity).map(value => withNamespace(value, item.prefix, item.namespace)),
   };
 }
 
@@ -487,6 +490,27 @@ export function wrapLiteralArrays(value, schema, spec, name) {
   };
 
   return wrapContent(value, nodeFor([schema]), name || getXMLAttributes(schema).name || 'root');
+}
+
+// The items schema that names the items of an array, past its unwrapped array items. Found once for a sample()
+// call, because each value of the array asks.
+function namingItems(items, spec) {
+  if (!items || typeof items !== 'object') {
+    return items;
+  }
+  if (!namingItemsByItems.has(items)) {
+    let naming = items;
+    for (const seen = new Set(); !seen.has(naming);) {
+      seen.add(naming);
+      const array = firstArraySchema(withSubschemas([naming], spec), spec);
+      if (!array || resolveNodeType(array, 'array') !== 'none') {
+        break;
+      }
+      naming = array.items;
+    }
+    namingItemsByItems.set(items, naming);
+  }
+  return namingItemsByItems.get(items);
 }
 
 // The schemas and each subschema they reach through $ref, allOf, oneOf and anyOf
