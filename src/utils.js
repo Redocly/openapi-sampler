@@ -296,7 +296,7 @@ export function withNamespace(value, prefix, namespace) {
 }
 
 // The xml of the component that the schema stands for when traverse() names a sampled value: its $ref, the first
-// oneOf or anyOf variant, or the first $ref of an allOf without a name of its own
+// oneOf or anyOf variant, or the $ref of an allOf that only annotates it
 function componentXml(schema, spec, seen = new Set()) {
   if (!schema || typeof schema !== 'object' || seen.has(schema)) {
     return null;
@@ -309,7 +309,7 @@ function componentXml(schema, spec, seen = new Set()) {
   if (variants?.length) {
     return componentXml(variants[0], spec, seen);
   }
-  return Array.isArray(schema.allOf) && !schema.xml?.name ? firstRefXml(schema.allOf, spec)?.xml ?? null : null;
+  return isAnnotatedRef(schema) ? firstRefXml(schema.allOf, spec)?.xml ?? null : null;
 }
 
 // Names the items of a literal array as sampled items are named, else by fallbackName

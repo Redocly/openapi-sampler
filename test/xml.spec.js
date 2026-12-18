@@ -1696,10 +1696,34 @@ describe('XML', () => {
       `);
     });
 
+    it('should name the items of an allOf that adds to its $ref after the array', () => {
+      const items = { allOf: [{ $ref: '#/components/schemas/Record' }, { type: 'object', properties: { n: { type: 'integer' } } }] };
+      const schema = {
+        type: 'object',
+        xml: { name: 'Doc' },
+        example: { wrapped: [{ id: 1 }], unwrapped: [{ id: 2 }] },
+        properties: { wrapped: { type: 'array', xml: { wrapped: true }, items }, unwrapped: { type: 'array', items } },
+      };
+
+      expect(sample(schema, options, spec)).toMatchInlineSnapshot(`
+        "<Doc>
+          <wrapped>
+            <wrapped>
+              <id>1</id>
+            </wrapped>
+          </wrapped>
+          <unwrapped>
+            <id>2</id>
+          </unwrapped>
+        </Doc>
+        "
+      `);
+    });
+
     it.each([
       ['a oneOf whose first variant is a $ref', { oneOf: [{ $ref: '#/components/schemas/Record' }, { type: 'string' }] }],
       ['an anyOf of a $ref', { anyOf: [{ $ref: '#/components/schemas/Record' }] }],
-      ['a composed allOf', { allOf: [{ $ref: '#/components/schemas/Record' }, { type: 'object' }] }],
+      ['an allOf that annotates a $ref', { allOf: [{ $ref: '#/components/schemas/Record' }, { type: 'object', description: 'd' }] }],
       ['a composed allOf with a name of its own', { allOf: [{ $ref: '#/components/schemas/Record' }], xml: { name: 'own' } }],
       ['a oneOf whose first variant is inline', { oneOf: [{ type: 'object', xml: { name: 'A' }, properties: { id: { type: 'integer' } } }] }],
     ])('should name the items of an example array as sampled items when they are %s', (_, items) => {
