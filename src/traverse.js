@@ -1,7 +1,7 @@
 import { _samplers } from './openapi-sampler';
 import { allOfSample } from './allOf';
 import { inferType } from './infer';
-import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeDeep, popSchemaStack, resolveRef } from './utils';
+import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeDeep, popSchemaStack, resolveRef, wrapLiteralArrays } from './utils';
 
 let $refCache = {};
 // for circular JS references we use additional array and not object as we need to compare entire schemas and not strings
@@ -19,7 +19,14 @@ export function isSampleCutOff() {
   return nodesLeft < 0;
 }
 
-function inferExample(schema) {
+// In an XML sample, an example, default, const or enum value gets its arrays wrapped as a sampled value does
+function wrapArraysForXml(value, schema, options, spec, context) {
+  return options.format === 'xml' && value !== null && typeof value === 'object'
+    ? wrapLiteralArrays(value, schema, spec, context ? context.propertyName : options.xmlRootName)
+    : value;
+}
+
+function inferExample(schema, options, spec, context) {
   let example;
   if (schema.const !== undefined) {
     example = schema.const;
@@ -30,11 +37,11 @@ function inferExample(schema) {
   } else if (schema.default !== undefined) {
     example = schema.default;
   }
-  return example;
+  return wrapArraysForXml(example, schema, options, spec, context);
 }
 
-function tryInferExample(schema) {
-  const example = inferExample(schema);
+function tryInferExample(schema, options, spec, context) {
+  const example = inferExample(schema, options, spec, context);
   // case when we don't infer example from schema but take from `const`, `examples`, `default` or `enum` keywords
   if (example !== undefined) {
     return {
@@ -69,10 +76,12 @@ export function traverse(schema, options, spec, context) {
 
     if ($refCache[ref] !== true) {
       $refCache[ref] = true;
-      const traverseResult = traverse(referenced, options, spec, context);
+      const refName = ref.split('/').pop();
+      // The element of a root $ref is named after it, so an example in it names its arrays after it too
+      const refOptions = context || options.format !== 'xml' ? options : { ...options, xmlRootName: referenced.xml?.name || refName };
+      const traverseResult = traverse(referenced, refOptions, spec, context);
       // In a composed allOf, a $ref's properties merge into one element; a $ref typed as an array keeps its own nodes
       if (options.format === 'xml' && !(context?.flattenXmlRef && traverseResult.type !== 'array')) {
-        const refName = ref.split('/').pop();
         const xmlContext = { ...context, propertyName: context?.propertyName || refName };
         const { propertyName, value } = applyXMLAttributes(traverseResult, referenced, xmlContext, spec);
         result = { ...traverseResult, value: { [propertyName || 'root']: value } };
@@ -92,7 +101,7 @@ export function traverse(schema, options, spec, context) {
   if (schema.example !== undefined) {
     popSchemaStack(seenSchemasStack, context);
     return {
-      value: schema.example,
+      value: wrapArraysForXml(schema.example, schema, options, spec, context),
       readOnly: schema.readOnly,
       writeOnly: schema.writeOnly,
       type: schema.type,
@@ -101,7 +110,7 @@ export function traverse(schema, options, spec, context) {
 
   if (schema.allOf !== undefined) {
     popSchemaStack(seenSchemasStack, context);
-    return tryInferExample(schema) || allOfSample(
+    return tryInferExample(schema, options, spec, context) || allOfSample(
       { ...schema, allOf: undefined },
       schema.allOf,
       options,
@@ -127,7 +136,7 @@ export function traverse(schema, options, spec, context) {
     return traverse(mergeDeep(rest, ifSchema, then), options, spec, context);
   }
 
-  let example = inferExample(schema);
+  let example = inferExample(schema, options, spec, context);
   let type = null;
   if (example === undefined) {
     example = null;
@@ -153,7 +162,7 @@ export function traverse(schema, options, spec, context) {
   };
 
   function traverseOneOrAnyOf(schema, variant) {
-    let result = tryInferExample(schema);
+    let result = tryInferExample(schema, options, spec, context);
     if (result === undefined) {
       // Make sure to pass down readOnly and writeOnly annotations from the parent
       const selectedSubSchema = Object.assign({
