@@ -295,11 +295,27 @@ export function withNamespace(value, prefix, namespace) {
   return { [attribute]: namespace, '#text': value };
 }
 
-// Names the items of a literal array: by their own xml.name or $ref, else by fallbackName
+// The xml of the component that the schema stands for when traverse() names a sampled value: its $ref, the first
+// oneOf or anyOf variant, or the first $ref of an allOf without a name of its own
+function componentXml(schema, spec, seen = new Set()) {
+  if (!schema || typeof schema !== 'object' || seen.has(schema)) {
+    return null;
+  }
+  seen.add(schema);
+  if (schema.$ref) {
+    return refXml(schema, spec);
+  }
+  const variants = schema.oneOf?.length ? schema.oneOf : schema.anyOf;
+  if (variants?.length) {
+    return componentXml(variants[0], spec, seen);
+  }
+  return Array.isArray(schema.allOf) && !schema.xml?.name ? firstRefXml(schema.allOf, spec)?.xml ?? null : null;
+}
+
+// Names the items of a literal array as sampled items are named, else by fallbackName
 export function nameLiteralItems(values, schema, spec, fallbackName) {
   const items = schema?.items;
-  const itemRefXml = items?.$ref && refXml(items, spec);
-  const item = getXMLAttributes(itemRefXml ? { xml: itemRefXml } : items);
+  const item = getXMLAttributes({ xml: componentXml(items, spec) || items?.xml });
   return {
     name: item.name ? prefixed(item.name, item.prefix) : fallbackName,
     values: values.map(value => withNamespace(value, item.prefix, item.namespace)),
@@ -419,6 +435,105 @@ export function applyXMLAttributes(result, schema = {}, context = {}, spec) {
     propertyName,
     value,
   };
+}
+
+// An example, default, const or enum value with each array in it, at any depth, wrapped and its items named
+// as in a sampled value, after any schema that describes the array. `name` names the element that holds the value.
+export function wrapLiteralArrays(value, schema, spec, name) {
+  // A node holds the schemas that describe one place in the value
+  const nodeFor = schemas => {
+    const described = withSubschemas(schemas, spec);
+    const wrappedArray = described.find(candidate => isArraySchema(candidate) && resolveNodeType(candidate) === 'element');
+    return { schemas: described, arraySchema: wrappedArray ?? described.find(isArraySchema), children: new Map() };
+  };
+
+  // A property or item finds its node once, so the items of an array share it
+  const childNode = (node, path, subschemasOf) => {
+    let child = node.children.get(path);
+    if (!child) {
+      child = nodeFor(node.schemas.flatMap(subschemasOf));
+      node.children.set(path, child);
+    }
+    return child;
+  };
+
+  const wrapContent = (value, node, name) => {
+    if (!node.schemas.length || !value || typeof value !== 'object') {
+      return value;
+    }
+    if (Array.isArray(value)) {
+      const { name: itemName } = nameLiteralItems([], node.arraySchema, spec, name);
+      return value.map((item, index) => {
+        const isPrefixItem = node.schemas.some(schema => prefixItemAt(schema, index) !== undefined);
+        const itemNode = childNode(node, isPrefixItem ? `prefixItems/${index}` : 'items', schema => prefixItemAt(schema, index) ?? schema.items);
+        return toElement(item, itemNode, itemName).value;
+      });
+    }
+    const result = {};
+    for (const [key, item] of Object.entries(value)) {
+      const element = toElement(item, childNode(node, `properties/${key}`, schema => propertySchemas(schema, key)), key);
+      result[element.propertyName] = element.value;
+    }
+    return result;
+  };
+
+  // The value as an element named `name`, in the wrapper its array schema gives it
+  const toElement = (value, node, name) => {
+    const content = wrapContent(value, node, name);
+    if (!Array.isArray(value) || !node.arraySchema) {
+      return { propertyName: name, value: content };
+    }
+    return applyXMLAttributes({ value: content, type: 'array' }, node.arraySchema, { propertyName: name }, spec);
+  };
+
+  return wrapContent(value, nodeFor([schema]), name || getXMLAttributes(schema).name || 'root');
+}
+
+// The schemas and each subschema they reach through $ref, allOf, oneOf and anyOf
+function withSubschemas(schemas, spec) {
+  const found = new Set();
+  const refs = new Set();
+  const visit = schema => {
+    if (!schema || typeof schema !== 'object' || found.has(schema)) {
+      return;
+    }
+    found.add(schema);
+    if (schema.$ref) {
+      const pointer = refPointer(schema.$ref);
+      if (spec && !refs.has(pointer) && JsonPointer.has(spec, pointer)) {
+        refs.add(pointer);
+        visit(resolveRef(schema, spec).referenced);
+      }
+      return;
+    }
+    [schema.allOf, schema.oneOf, schema.anyOf].flat().forEach(visit);
+  };
+  schemas.forEach(visit);
+  return [...found];
+}
+
+// The subschemas of an object schema for one property key
+function propertySchemas(schema, key) {
+  const declared = schema.properties && Object.prototype.hasOwnProperty.call(schema.properties, key)
+    ? [schema.properties[key]]
+    : [];
+  const matched = [
+    ...declared,
+    ...Object.entries(schema.patternProperties || {})
+      .filter(([pattern]) => {
+        try {
+          return new RegExp(pattern).test(key);
+        } catch {
+          return false;
+        }
+      })
+      .map(([, subschema]) => subschema),
+  ];
+  return matched.length ? matched : [schema.additionalProperties];
+}
+
+function prefixItemAt(schema, index) {
+  return Array.isArray(schema.prefixItems) ? schema.prefixItems[index] : undefined;
 }
 
 function hashCode(str) {

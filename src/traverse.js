@@ -1,7 +1,7 @@
 import { _samplers } from './openapi-sampler';
 import { allOfSample } from './allOf';
 import { inferType } from './infer';
-import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeDeep, popSchemaStack, resolveRef } from './utils';
+import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeDeep, popSchemaStack, resolveRef, wrapLiteralArrays } from './utils';
 
 let $refCache = {};
 // for circular JS references we use additional array and not object as we need to compare entire schemas and not strings
@@ -19,7 +19,14 @@ export function isSampleCutOff() {
   return nodesLeft < 0;
 }
 
-function inferExample(schema) {
+// In an XML sample, an example, default, const or enum value gets its arrays wrapped as a sampled value does
+function wrapArraysForXml(value, schema, options, spec, context) {
+  return options.format === 'xml' && value !== null && typeof value === 'object'
+    ? wrapLiteralArrays(value, schema, spec, context?.propertyName)
+    : value;
+}
+
+function inferExample(schema, options, spec, context) {
   let example;
   if (schema.const !== undefined) {
     example = schema.const;
@@ -30,11 +37,11 @@ function inferExample(schema) {
   } else if (schema.default !== undefined) {
     example = schema.default;
   }
-  return example;
+  return wrapArraysForXml(example, schema, options, spec, context);
 }
 
-function tryInferExample(schema) {
-  const example = inferExample(schema);
+function tryInferExample(schema, options, spec, context) {
+  const example = inferExample(schema, options, spec, context);
   // case when we don't infer example from schema but take from `const`, `examples`, `default` or `enum` keywords
   if (example !== undefined) {
     return {
@@ -92,7 +99,7 @@ export function traverse(schema, options, spec, context) {
   if (schema.example !== undefined) {
     popSchemaStack(seenSchemasStack, context);
     return {
-      value: schema.example,
+      value: wrapArraysForXml(schema.example, schema, options, spec, context),
       readOnly: schema.readOnly,
       writeOnly: schema.writeOnly,
       type: schema.type,
@@ -101,7 +108,7 @@ export function traverse(schema, options, spec, context) {
 
   if (schema.allOf !== undefined) {
     popSchemaStack(seenSchemasStack, context);
-    return tryInferExample(schema) || allOfSample(
+    return tryInferExample(schema, options, spec, context) || allOfSample(
       { ...schema, allOf: undefined },
       schema.allOf,
       options,
@@ -127,7 +134,7 @@ export function traverse(schema, options, spec, context) {
     return traverse(mergeDeep(rest, ifSchema, then), options, spec, context);
   }
 
-  let example = inferExample(schema);
+  let example = inferExample(schema, options, spec, context);
   let type = null;
   if (example === undefined) {
     example = null;
@@ -153,7 +160,7 @@ export function traverse(schema, options, spec, context) {
   };
 
   function traverseOneOrAnyOf(schema, variant) {
-    let result = tryInferExample(schema);
+    let result = tryInferExample(schema, options, spec, context);
     if (result === undefined) {
       // Make sure to pass down readOnly and writeOnly annotations from the parent
       const selectedSubSchema = Object.assign({

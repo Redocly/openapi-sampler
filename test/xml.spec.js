@@ -1373,4 +1373,330 @@ describe('XML', () => {
 `);
     });
   });
+
+  describe('xml wrapped arrays in example, default, const and enum values', () => {
+    const options = { format: 'xml' };
+    const records = { type: 'array', xml: { wrapped: true }, items: { $ref: '#/components/schemas/Record' } };
+    const spec = {
+      components: {
+        schemas: {
+          Record: { type: 'object', properties: { id: { type: 'integer' } } },
+          Order: {
+            type: 'object',
+            example: { name: 'n', records: [{ id: 1 }, { id: 2 }] },
+            properties: { name: { type: 'string' }, records },
+          },
+          Records: records,
+        },
+      },
+    };
+
+    it('should wrap an array in the example of a component', () => {
+      expect(sample({ $ref: '#/components/schemas/Order' }, options, spec)).toMatchInlineSnapshot(`
+        "<Order>
+          <name>n</name>
+          <records>
+            <Record>
+              <id>1</id>
+            </Record>
+            <Record>
+              <id>2</id>
+            </Record>
+          </records>
+        </Order>
+        "
+      `);
+    });
+
+    it('should not change a json sample', () => {
+      expect(sample({ $ref: '#/components/schemas/Order' }, {}, spec)).toEqual({
+        name: 'n',
+        records: [{ id: 1 }, { id: 2 }],
+      });
+    });
+
+    it('should wrap an array in an example, a default and the examples of a property', () => {
+      const tags = { type: 'array', xml: { name: 'tags', wrapped: true }, items: { type: 'string', xml: { name: 'tag' } } };
+      const owner = { type: 'object', properties: { list: tags } };
+      const schema = {
+        type: 'object',
+        xml: { name: 'Doc' },
+        properties: {
+          a: { ...owner, example: { list: ['a1', 'a2'] } },
+          b: { ...owner, default: { list: ['b1'] } },
+          c: { ...owner, examples: [{ list: ['c1'] }] },
+        },
+      };
+
+      expect(sample(schema, options)).toMatchInlineSnapshot(`
+        "<Doc>
+          <a>
+            <tags>
+              <tag>a1</tag>
+              <tag>a2</tag>
+            </tags>
+          </a>
+          <b>
+            <tags>
+              <tag>b1</tag>
+            </tags>
+          </b>
+          <c>
+            <tags>
+              <tag>c1</tag>
+            </tags>
+          </c>
+        </Doc>
+        "
+      `);
+    });
+
+    it('should wrap the items of an array in an example as its xml says', () => {
+      const tag = { type: 'string', xml: { name: 'tag' } };
+      const schema = {
+        type: 'object',
+        xml: { name: 'Doc' },
+        example: { element: ['a'], none: ['b'], unwrapped: ['c'], unnamed: ['d'] },
+        properties: {
+          element: { type: 'array', xml: { nodeType: 'element' }, items: tag },
+          none: { type: 'array', xml: { nodeType: 'none', wrapped: true }, items: { type: 'string' } },
+          unwrapped: { type: 'array', items: tag },
+          unnamed: { type: 'array', items: { type: 'string' } },
+        },
+      };
+
+      expect(sample(schema, options)).toMatchInlineSnapshot(`
+        "<Doc>
+          <element>
+            <tag>a</tag>
+          </element>
+          <none>b</none>
+          <tag>c</tag>
+          <unnamed>d</unnamed>
+        </Doc>
+        "
+      `);
+    });
+
+    it('should wrap the arrays in the items of an array in an example', () => {
+      const schema = {
+        type: 'object',
+        xml: { name: 'Doc' },
+        properties: {
+          lines: {
+            type: 'array',
+            example: [{ records: [{ id: 1 }] }],
+            items: { type: 'object', properties: { records: { $ref: '#/components/schemas/Records' } } },
+          },
+          rows: {
+            type: 'array',
+            xml: { nodeType: 'element' },
+            example: [['a', 'b']],
+            items: { type: 'array', xml: { name: 'row', nodeType: 'element' }, items: { type: 'string', xml: { name: 'cell' } } },
+          },
+          matrix: { type: 'array', example: [['c']], items: { type: 'array', xml: { wrapped: true }, items: { type: 'string' } } },
+        },
+      };
+
+      expect(sample(schema, options, spec)).toMatchInlineSnapshot(`
+        "<Doc>
+          <lines>
+            <records>
+              <Record>
+                <id>1</id>
+              </Record>
+            </records>
+          </lines>
+          <rows>
+            <row>
+              <cell>a</cell>
+              <cell>b</cell>
+            </row>
+          </rows>
+          <matrix>
+            <matrix>c</matrix>
+          </matrix>
+        </Doc>
+        "
+      `);
+    });
+
+    it('should wrap an array that any subschema declares for its key or index', () => {
+      const schema = {
+        type: 'object',
+        xml: { name: 'Doc' },
+        example: {
+          oneOf: { records: [{ id: 1 }] },
+          anyOf: { records: [{ id: 2 }] },
+          allOf: { records: [{ id: 3 }] },
+          additional: { x: [{ id: 4 }] },
+          pattern: { 'list-1': [{ id: 5 }], other: [{ id: 6 }] },
+          prefix: [{ records: [{ id: 7 }] }, { records: [{ id: 8 }] }],
+        },
+        properties: {
+          oneOf: { oneOf: [{ type: 'object', properties: { records: { type: 'array' } } }, { type: 'object', properties: { records } }] },
+          anyOf: { anyOf: [{ type: 'object' }, { $ref: '#/components/schemas/Order' }] },
+          allOf: { allOf: [{ type: 'object' }, { $ref: '#/components/schemas/Order' }] },
+          additional: { type: 'object', additionalProperties: records },
+          pattern: { type: 'object', patternProperties: { '^list-': records, '[': records } },
+          prefix: { type: 'array', prefixItems: [{ type: 'object', properties: { records } }], items: { type: 'object' } },
+        },
+      };
+
+      expect(sample(schema, options, spec)).toMatchInlineSnapshot(`
+        "<Doc>
+          <oneOf>
+            <records>
+              <Record>
+                <id>1</id>
+              </Record>
+            </records>
+          </oneOf>
+          <anyOf>
+            <records>
+              <Record>
+                <id>2</id>
+              </Record>
+            </records>
+          </anyOf>
+          <allOf>
+            <records>
+              <Record>
+                <id>3</id>
+              </Record>
+            </records>
+          </allOf>
+          <additional>
+            <x>
+              <Record>
+                <id>4</id>
+              </Record>
+            </x>
+          </additional>
+          <pattern>
+            <list-1>
+              <Record>
+                <id>5</id>
+              </Record>
+            </list-1>
+            <other>
+              <id>6</id>
+            </other>
+          </pattern>
+          <prefix>
+            <records>
+              <Record>
+                <id>7</id>
+              </Record>
+            </records>
+          </prefix>
+          <prefix>
+            <records>
+              <id>8</id>
+            </records>
+          </prefix>
+        </Doc>
+        "
+      `);
+    });
+
+    it('should wrap an array that a $ref with an xml sibling wraps in OpenAPI 3.1', () => {
+      const list = { type: 'array', items: { type: 'string' } };
+      const schema = {
+        type: 'object',
+        xml: { name: 'Doc' },
+        example: { tags: ['a', 'b'] },
+        properties: { tags: { $ref: '#/components/schemas/List', xml: { name: 'Tags', nodeType: 'element' } } },
+      };
+
+      expect(sample(schema, options, { openapi: '3.1.0', components: { schemas: { List: list } } })).toMatchInlineSnapshot(`
+        "<Doc>
+          <Tags>
+            <Tags>a</Tags>
+            <Tags>b</Tags>
+          </Tags>
+        </Doc>
+        "
+      `);
+    });
+
+    it('should wrap an array in an example of a schema whose subschemas lead back to it', () => {
+      const list = { type: 'array', xml: { wrapped: true }, items: { type: 'string', xml: { name: 'item' } } };
+      const inline = { type: 'object', properties: { list } };
+      inline.allOf = [inline];
+      const variant = { oneOf: [] };
+      variant.oneOf.push(variant);
+      const loopSpec = {
+        openapi: '3.1.0',
+        components: {
+          schemas: {
+            A: { allOf: [{ $ref: '#/components/schemas/B', allOf: [{}] }] },
+            B: { allOf: [{ $ref: '#/components/schemas/A', allOf: [{}] }, { type: 'object', properties: { list } }] },
+          },
+        },
+      };
+      const schema = {
+        type: 'object',
+        xml: { name: 'Doc' },
+        example: { byRef: { list: ['a'] }, inline: { list: ['b'] }, variants: ['c'] },
+        properties: { byRef: { $ref: '#/components/schemas/A' }, inline, variants: { type: 'array', xml: { wrapped: true }, items: variant } },
+      };
+
+      expect(sample(schema, options, loopSpec)).toMatchInlineSnapshot(`
+        "<Doc>
+          <byRef>
+            <list>
+              <item>a</item>
+            </list>
+          </byRef>
+          <inline>
+            <list>
+              <item>b</item>
+            </list>
+          </inline>
+          <variants>
+            <variants>c</variants>
+          </variants>
+        </Doc>
+        "
+      `);
+    });
+
+    it('should name the unnamed items of a wrapped array in a root example after the root', () => {
+      const schema = {
+        type: 'array',
+        xml: { name: 'Doc', wrapped: true },
+        example: [['a'], ['b']],
+        items: { type: 'array', xml: { wrapped: true }, items: { type: 'string' } },
+      };
+
+      expect(sample(schema, options)).toMatchInlineSnapshot(`
+        "<Doc>
+          <Doc>
+            <Doc>a</Doc>
+          </Doc>
+          <Doc>
+            <Doc>b</Doc>
+          </Doc>
+        </Doc>
+        "
+      `);
+    });
+
+    it.each([
+      ['a oneOf whose first variant is a $ref', { oneOf: [{ $ref: '#/components/schemas/Record' }, { type: 'string' }] }],
+      ['an anyOf of a $ref', { anyOf: [{ $ref: '#/components/schemas/Record' }] }],
+      ['a composed allOf', { allOf: [{ $ref: '#/components/schemas/Record' }, { type: 'object' }] }],
+      ['a composed allOf with a name of its own', { allOf: [{ $ref: '#/components/schemas/Record' }], xml: { name: 'own' } }],
+      ['a oneOf whose first variant is inline', { oneOf: [{ type: 'object', xml: { name: 'A' }, properties: { id: { type: 'integer' } } }] }],
+    ])('should name the items of an example array as sampled items when they are %s', (_, items) => {
+      for (const xml of [{ wrapped: true }, undefined]) {
+        const list = { type: 'array', xml, items };
+        const sampled = { type: 'object', xml: { name: 'Doc' }, properties: { list } };
+        const literal = { ...sampled, example: { list: [{ id: 0 }] } };
+
+        expect(sample(literal, options, spec)).toBe(sample(sampled, options, spec));
+      }
+    });
+  });
 });
