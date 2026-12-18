@@ -71,7 +71,7 @@ Available options:
   - **enablePatterns** - `boolean`
   Sample a string that matches its `pattern`. A pattern that cannot be sampled gets the default string
   - **maxSampleNodes** - `number`
-  The largest number of schema nodes that one sample can use. A sample that needs more is sampled to a smaller depth, until it fits. The properties of the root schema are always sampled. There is no limit by default
+  The largest number of schema nodes that one sample can use. A sample that needs more is sampled to a smaller depth, until it fits. The smallest depth is 2, or 3 when the root schema is an array; if that depth does not fit, the sample stops at the limit. With this option, a `maxSampleDepth` that is not a finite number means the default depth. `0` or no value means no limit
 - **spec** - whole specification where the schema is taken from. Required only when schema may contain `$ref`. **spec** must not contain any external references. For a schema without `$ref` (a dereferenced document), **spec** is used to find the `discriminator` value of a sampled schema
 
 ## Example

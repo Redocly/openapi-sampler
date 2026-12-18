@@ -1,4 +1,4 @@
-import { traverse, clearCache, SampleTooLargeError } from './traverse';
+import { traverse, clearCache, isSampleCutOff } from './traverse';
 import { sampleArray, sampleBoolean, sampleNumber, sampleObject, sampleString } from './samplers/index';
 import { XMLBuilder } from 'fast-xml-parser';
 import { firstRefXml, getXMLAttributes, isArraySchema, isComposedAllOf, isSampledAsArray, nameLiteralItems, prefixed, withNamespace } from './utils';
@@ -59,20 +59,24 @@ function literalArrayToXml(values, schema, spec) {
 }
 
 function traverseWithinNodeLimit(schema, opts, spec) {
-  for (let depth = opts.maxSampleDepth; ; depth--) {
-    // Depth 2 holds the properties of the root schema, so it has no limit
-    clearCache(depth > 2 ? opts.maxSampleNodes : undefined);
-    try {
-      return traverse(schema, { ...opts, maxSampleDepth: depth }, spec);
-    } catch (error) {
-      if (!(error instanceof SampleTooLargeError)) throw error;
-    }
+  const maxDepth = Number.isFinite(opts.maxSampleDepth) ? opts.maxSampleDepth : defaults.maxSampleDepth;
+  for (let depth = maxDepth; ; depth--) {
+    clearCache(opts.maxSampleNodes);
+    const result = traverse(schema, { ...opts, maxSampleDepth: depth, quiet: opts.quiet || depth < maxDepth }, spec);
+    // The smallest depth still shows the properties of the root schema, or of the items of a root array
+    if (!isSampleCutOff() || depth <= (result.type === 'array' ? 3 : 2)) return result;
   }
 }
 
 export function sample(schema, options, spec) {
   let opts = Object.assign({}, defaults, options);
-  let result = traverseWithinNodeLimit(schema, opts, spec).value;
+  let result;
+  if (opts.maxSampleNodes > 0) {
+    result = traverseWithinNodeLimit(schema, opts, spec).value;
+  } else {
+    clearCache();
+    result = traverse(schema, opts, spec).value;
+  }
   if (opts?.format === 'xml') {
     return convertJsonToXml(result, schema, spec);
   }

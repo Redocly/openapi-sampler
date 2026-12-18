@@ -1089,16 +1089,22 @@ describe('Integration', () => {
       },
     };
 
-    function linkedSpec(count) {
+    // Each schema has an `id` and a link to each of the other schemas
+    function linkedSpec(count, link = ref => ref, extra = {}) {
       const schemas = {};
       for (let i = 0; i < count; i++) {
         const properties = { id: { type: 'string' } };
         for (let j = 0; j < count; j++) {
-          if (j !== i) properties[`E${j}`] = { $ref: `#/components/schemas/E${j}` };
+          if (j !== i) properties[`E${j}`] = link({ $ref: `#/components/schemas/E${j}` });
         }
-        schemas[`E${i}`] = { type: 'object', properties };
+        schemas[`E${i}`] = { type: 'object', properties, ...extra };
       }
       return { components: { schemas } };
+    }
+
+    function countValues(value) {
+      if (value === null || typeof value !== 'object') return 1;
+      return 1 + Object.values(value).reduce((sum, child) => sum + countValues(child), 0);
     }
 
     it('should not change a sample that fits', () => {
@@ -1107,8 +1113,8 @@ describe('Integration', () => {
     });
 
     it('should sample to the largest depth that fits', () => {
-      result = sample(chain, { maxSampleNodes: 4 });
-      expect(result).toEqual({ a: { b: { c: {} } } });
+      expect(sample(chain, { maxSampleNodes: 4 })).toEqual({ a: { b: { c: {} } } });
+      expect(sample(chain, { maxSampleNodes: 3 })).toEqual({ a: { b: {} } });
     });
 
     it('should count from maxSampleDepth down', () => {
@@ -1116,9 +1122,22 @@ describe('Integration', () => {
       expect(result).toEqual({ a: { b: {} } });
     });
 
-    it('should keep the properties of the root schema when they alone exceed the limit', () => {
-      result = sample(chain, { maxSampleNodes: 1 });
-      expect(result).toEqual({ a: { b: {} } });
+    it('should stop at the limit when the smallest depth does not fit', () => {
+      schema = {
+        type: 'object',
+        properties: { a: { type: 'string' }, b: { type: 'string' }, c: { type: 'string' } },
+      };
+      result = sample(schema, { maxSampleNodes: 3 });
+      expect(JSON.stringify(result)).toBe('{"a":"string","b":"string"}');
+    });
+
+    it('should keep the properties of the items of a root array', () => {
+      schema = {
+        type: 'array',
+        items: { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } } },
+      };
+      result = sample(schema, { maxSampleNodes: 3 });
+      expect(JSON.stringify(result)).toBe('[{"a":"string"}]');
     });
 
     it('should limit a sample of schemas that all refer to each other', () => {
@@ -1127,6 +1146,38 @@ describe('Integration', () => {
       result = sample(schema, { maxSampleDepth: 8, maxSampleNodes: 1000 }, spec);
       expect(result).toEqual(sample(schema, { maxSampleDepth: 3 }, spec));
       expect(Object.keys(result)).toEqual(['id', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9']);
+    });
+
+    it('should count the schemas that the depth cuts off', () => {
+      const spec = linkedSpec(60, ref => ({ type: 'array', items: ref }));
+      result = sample({ $ref: '#/components/schemas/E0' }, { maxSampleDepth: 8, maxSampleNodes: 1000 }, spec);
+      expect(countValues(result)).toBeLessThanOrEqual(1000);
+    });
+
+    it('should limit schemas that have allOf next to properties', () => {
+      const spec = linkedSpec(8, ref => ref, { allOf: [{ type: 'object', properties: { base: { type: 'string' } } }] });
+      result = sample({ $ref: '#/components/schemas/E0' }, { maxSampleDepth: 8, maxSampleNodes: 1000 }, spec);
+      expect(countValues(result)).toBeLessThanOrEqual(1000);
+      expect(result.id).toBe('string');
+    });
+
+    it('should use the default depth when maxSampleDepth is not a finite number', () => {
+      const expected = { a: { b: { c: {} } } };
+      expect(sample(chain, { maxSampleDepth: Infinity, maxSampleNodes: 4 })).toEqual(expected);
+      expect(sample(chain, { maxSampleDepth: undefined, maxSampleNodes: 4 })).toEqual(expected);
+    });
+
+    it('should not limit the sample when maxSampleNodes is 0', () => {
+      result = sample(chain, { maxSampleNodes: 0 });
+      expect(result).toEqual({ a: { b: { c: { d: 'string' } } } });
+    });
+
+    it('should print a warning once', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      schema = { type: 'object', properties: { a: { oneOf: [{ type: 'string' }], anyOf: [{ type: 'number' }] }, b: chain } };
+      sample(schema, { maxSampleNodes: 6 });
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
     });
 
     it('should not limit the next sample', () => {

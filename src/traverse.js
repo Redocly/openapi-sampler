@@ -8,13 +8,15 @@ let $refCache = {};
 let seenSchemasStack = [];
 let nodesLeft = Infinity;
 
-export class SampleTooLargeError extends Error {}
-
 export function clearCache(maxNodes = Infinity) {
   $refCache = {};
   seenSchemasStack = [];
   nodesLeft = maxNodes;
   clearLookupTables();
+}
+
+export function isSampleCutOff() {
+  return nodesLeft < 0;
 }
 
 function inferExample(schema) {
@@ -46,6 +48,8 @@ function tryInferExample(schema) {
 }
 
 export function traverse(schema, options, spec, context) {
+  if (--nodesLeft < 0) return getResultForCircular(inferType(schema));
+
   // checking circular JS references by checking context
   // because context is passed only when traversing through nested objects happens
   if (context) {
@@ -58,8 +62,6 @@ export function traverse(schema, options, spec, context) {
     popSchemaStack(seenSchemasStack, context);
     return getResultForCircular(inferType(schema));
   }
-
-  if (--nodesLeft < 0) throw new SampleTooLargeError();
 
   if (schema.$ref) {
     const { pointer: ref, referenced } = resolveRef(schema, spec);
