@@ -93,4 +93,19 @@ describe('sampleNumber', () => {
     expect(sampleNumber({minimum: null})).toBe(0);
     expect(sampleNumber({exclusiveMinimum: NaN})).toBe(0);
   });
+
+  it('should return an integer for type integer with fractional boundaries', () => {
+    expect(sampleNumber({type: 'integer', minimum: 2.5})).toBe(3);
+    expect(sampleNumber({type: 'integer', maximum: -2.5})).toBe(-3);
+    expect(sampleNumber({type: 'integer', minimum: 0.5, maximum: 1.5})).toBe(1);
+    expect(sampleNumber({type: 'integer', minimum: 2.5, maximum: 3, exclusiveMaximum: false})).toBe(3);
+    expect(sampleNumber({type: 'integer', exclusiveMinimum: 0.5, exclusiveMaximum: 2})).toBe(1);
+    expect(sampleNumber({type: 'integer', minimum: 2.5, maximum: 3.5, exclusiveMinimum: true})).toBe(3);
+    expect(sampleNumber({type: ['integer', 'null'], minimum: 2.5})).toBe(3);
+    expect(sampleNumber({type: 'integer', minimum: -0.5})).toBe(0);
+  });
+
+  it('should keep fractional samples for type number', () => {
+    expect(sampleNumber({type: 'number', minimum: 2.5})).toBe(2.5);
+  });
 });
