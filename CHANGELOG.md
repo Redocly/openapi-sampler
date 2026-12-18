@@ -1,5 +1,15 @@
 # openapi-sampler
 
+## 1.8.0
+
+### Minor Changes
+
+- a566c9d: Added the `maxSampleNodes` option to limit the size of a sample.
+
+### Patch Changes
+
+- 2a9708f: Fixed XML samples of `example`, `default`, `const`, and `enum` values: nested arrays now get their wrapper element and item names, as sampled arrays do.
+
 ## 1.7.12
 
 ### Patch Changes
