@@ -1,5 +1,12 @@
 # openapi-sampler
 
+## 1.8.1
+
+### Patch Changes
+
+- 733a896: Fixed the sample of an `integer` with a fractional `minimum` or `maximum`, which was not an integer.
+- 733a896: Fixed the sample of a string with `maxLength: 0`, which was `"string"` instead of an empty string.
+
 ## 1.8.0
 
 ### Minor Changes
