@@ -2,4 +2,4 @@
 "openapi-sampler": patch
 ---
 
-Fixed array samples ignoring `items` after `prefixItems` (and `additionalItems` after tuple `items`): extra positions were `null` instead of following the schema.
+Fixed array samples where items after a tuple were `null` instead of following the array's item schema.
