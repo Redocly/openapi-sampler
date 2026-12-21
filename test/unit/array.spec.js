@@ -34,4 +34,19 @@ describe('sampleArray', () => {
     res = sampleArray({prefixItems: [{type: 'number'}, {type: 'string'}, {}]});
     expect(res).toEqual([0, 'string', null]);
   });
+
+  it('should use items for positions after prefixItems', () => {
+    res = sampleArray({prefixItems: [{type: 'number'}], items: {type: 'boolean'}, minItems: 3});
+    expect(res).toEqual([0, true, true]);
+  });
+
+  it('should use additionalItems for positions after tuple items', () => {
+    res = sampleArray({items: [{type: 'number'}], additionalItems: {type: 'boolean'}, minItems: 3});
+    expect(res).toEqual([0, true, true]);
+  });
+
+  it('should keep tuple items when no schema is given for the rest', () => {
+    res = sampleArray({prefixItems: [{type: 'number'}], items: false, minItems: 2});
+    expect(res).toEqual([0, null]);
+  });
 });

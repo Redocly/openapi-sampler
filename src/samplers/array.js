@@ -11,9 +11,13 @@ export function sampleArray(schema, options = {}, spec, context) {
     arrayLength = Math.max(arrayLength, items.length);
   }
 
+  // positions after the tuple follow `items` (3.1) or `additionalItems` (3.0)
+  const restItems = schema.prefixItems ? schema.items : schema.additionalItems;
+
   let itemSchemaGetter = itemNumber => {
     if (Array.isArray(items)) {
-      return items[itemNumber] || {};
+      if (itemNumber < items.length) return items[itemNumber] || {};
+      return restItems && typeof restItems === 'object' && !Array.isArray(restItems) ? restItems : {};
     }
     return items || {};
   };
