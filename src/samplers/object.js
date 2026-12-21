@@ -73,7 +73,7 @@ export function sampleObject(schema, options = {}, spec, context) {
   }
 
   // Strictly enforce maxProperties constraint
-  if (schema && typeof schema.properties === 'object' && schema.maxProperties !== undefined && Object.keys(res).length > schema.maxProperties) {
+  if (schema?.maxProperties !== undefined && Object.keys(res).length > schema.maxProperties) {
     const filteredResult = {};
     let propertiesAdded = 0;
 
