@@ -49,4 +49,12 @@ describe('sampleArray', () => {
     res = sampleArray({prefixItems: [{type: 'number'}], items: false, minItems: 2});
     expect(res).toEqual([0, null]);
   });
+
+  it.each([
+    [0, []],
+    [1, [0]],
+  ])('should respect maxItems: %i when prefixItems is longer', (maxItems, expected) => {
+    res = sampleArray({prefixItems: [{type: 'number'}, {type: 'string'}], maxItems});
+    expect(res).toEqual(expected);
+  });
 });
