@@ -658,6 +658,47 @@ describe('Integration', () => {
       expect(result).toEqual(expected);
     })
 
+    describe('required in if/then', () => {
+      const string = { type: 'string' };
+      const refund = {
+        type: 'object',
+        properties: { type: string, id: string, note: string },
+        required: ['type', 'id'],
+        if: { properties: { type: { const: 'refund' } }, required: ['type'] },
+        then: { properties: { reason: string, comment: string }, required: ['reason'] },
+      };
+
+      it('should keep the required properties of the schema, if and then', () => {
+        result = sample(refund, { skipNonRequired: true });
+        expect(result).toEqual({ type: 'refund', id: 'string', reason: 'string' });
+      });
+
+      it('should keep the required properties of a nested if/then', () => {
+        schema = {
+          ...refund,
+          then: {
+            ...refund.then,
+            if: { properties: { reason: { const: 'other' } } },
+            then: { required: ['comment'] },
+          },
+        };
+        result = sample(schema, { skipNonRequired: true });
+        expect(result).toEqual({ type: 'refund', id: 'string', reason: 'other', comment: 'string' });
+      });
+
+      it('should keep the required properties of an if/then inside allOf', () => {
+        schema = { allOf: [refund, { properties: { total: { type: 'number' } }, required: ['total'] }] };
+        result = sample(schema, { skipNonRequired: true });
+        expect(result).toEqual({ type: 'refund', id: 'string', reason: 'string', total: 0 });
+      });
+
+      it('should prefer the required properties when maxProperties is exceeded', () => {
+        schema = { ...refund, properties: { note: string, type: string, id: string }, maxProperties: 3 };
+        result = sample(schema);
+        expect(result).toEqual({ type: 'refund', id: 'string', reason: 'string' });
+      });
+    });
+
     describe('oneOf and anyOf', () => {
       it('should support oneOf', () => {
         schema = {

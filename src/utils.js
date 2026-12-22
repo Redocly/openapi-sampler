@@ -145,11 +145,12 @@ function shouldIgnoreRefSiblings(spec) {
   return String(spec.openapi ?? '').startsWith('3.0') || spec.swagger !== undefined;
 }
 
-function mergeRefSiblings(referenced, siblings) {
-  const merged = mergeDeep(referenced, siblings);
-  // mergeDeep merges arrays by index, which would drop required names of the referenced schema
-  if (Array.isArray(referenced.required) && Array.isArray(siblings.required)) {
-    merged.required = [...new Set([...referenced.required, ...siblings.required])];
+export function mergeSchemas(...schemas) {
+  const merged = mergeDeep(...schemas);
+  // mergeDeep merges arrays by index, which would drop required names of the earlier schemas
+  const required = schemas.map(schema => schema.required).filter(Array.isArray);
+  if (required.length > 1) {
+    merged.required = [...new Set(required.flat())];
   }
   return merged;
 }
@@ -170,7 +171,7 @@ export function resolveRef(schema, spec) {
     Object.entries(schema).filter(([key, value]) => key !== '$ref' && value !== undefined),
   );
   const referenced = Object.keys(siblings).length && !shouldIgnoreRefSiblings(spec)
-    ? mergeRefSiblings(JsonPointer.get(spec, pointer), siblings)
+    ? mergeSchemas(JsonPointer.get(spec, pointer), siblings)
     : JsonPointer.get(spec, pointer);
   return { pointer, referenced };
 }
