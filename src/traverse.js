@@ -1,7 +1,7 @@
 import { _samplers } from './openapi-sampler';
 import { allOfSample } from './allOf';
 import { inferType } from './infer';
-import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeDeep, popSchemaStack, resolveRef, wrapLiteralArrays } from './utils';
+import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeDeep, mergeSchemas, popSchemaStack, resolveRef, wrapLiteralArrays } from './utils';
 
 let $refCache = {};
 // for circular JS references we use additional array and not object as we need to compare entire schemas and not strings
@@ -133,7 +133,7 @@ export function traverse(schema, options, spec, context) {
   if (schema.if && schema.then) {
     popSchemaStack(seenSchemasStack, context);
     const { if: ifSchema, then, ...rest } = schema;
-    return traverse(mergeDeep(rest, ifSchema, then), options, spec, context);
+    return traverse(mergeSchemas(rest, ifSchema, then), options, spec, context);
   }
 
   let example = inferExample(schema, options, spec, context);
