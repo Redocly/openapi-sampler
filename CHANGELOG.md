@@ -1,5 +1,16 @@
 # openapi-sampler
 
+## 1.8.1
+
+### Patch Changes
+
+- 6f61cbf: Fixed samples of schemas with `if`/`then`, where the `required` list of `if` or `then` overwrote required properties of the schema.
+- 733a896: Fixed the sample of an `integer` with a fractional `minimum` or `maximum`, which was not an integer.
+- 7393ad4: Fixed array samples where items after a tuple were `null` instead of following the array's item schema.
+- 526b085: Respect `maxProperties` when sampling objects with `additionalProperties` and no declared `properties`.
+- 3983106: Respect `maxItems` when sampling arrays whose `prefixItems` specify more positions than the limit allows.
+- 733a896: Fixed the sample of a string with `maxLength: 0`, which was `"string"` instead of an empty string.
+
 ## 1.8.0
 
 ### Minor Changes
