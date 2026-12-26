@@ -188,6 +188,12 @@ export function traverse(schema, options, spec, context) {
         variant,
         spec,
       );
+      // OpenAPI 3.0 ignores siblings of $ref, so a $ref variant doesn't get the annotations passed down above
+      result = {
+        ...result,
+        readOnly: result.readOnly ?? schema.readOnly,
+        writeOnly: result.writeOnly ?? schema.writeOnly,
+      };
     }
     // The schema stays on the stack until here, so a variant that leads back to the schema is sampled as circular
     popSchemaStack(seenSchemasStack, context);
