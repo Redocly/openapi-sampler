@@ -167,6 +167,32 @@ describe('sampleObject', () => {
     });
   });
 
+  it('should not overwrite a declared property with a default additional property', () => {
+    res = sampleObject({
+      properties: {property1: {type: 'string'}},
+      additionalProperties: {type: 'integer'}
+    });
+    expect(res).toEqual({property1: 'string', property2: 0});
+  });
+
+  it('should not restore a skipped property with a custom additional property name', () => {
+    res = sampleObject({
+      properties: {field2: {type: 'string', readOnly: true}},
+      additionalProperties: {type: 'integer', 'x-additionalPropertiesName': 'field'}
+    }, {skipReadOnly: true});
+    expect(res).toEqual({field1: 0});
+  });
+
+  it('should fill minProperties without using the name of a skipped property', () => {
+    res = sampleObject({
+      type: 'object',
+      minProperties: 2,
+      properties: {property1: {type: 'integer', readOnly: true}},
+      additionalProperties: {type: 'integer'}
+    }, {skipReadOnly: true});
+    expect(res).toEqual({property2: 0, property3: 0});
+  });
+
   it('should take the names of additionalProperties from the propertyNames enum', () => {
     res = sampleObject({
       propertyNames: {enum: ['Critical', 'High', 'Low']},
