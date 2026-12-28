@@ -1109,6 +1109,39 @@ describe('Integration', () => {
           expect(result).toEqual({ id: 'string', name: 'string' });
         }
       });
+
+      it('should apply readOnly and writeOnly next to a oneOf or anyOf with a $ref', () => {
+        for (const version of [{ openapi: '3.0.3' }, { openapi: '3.1.0' }]) {
+          for (const keyword of ['oneOf', 'anyOf']) {
+            const spec = {
+              ...version,
+              components: {
+                schemas: {
+                  Kind: { type: 'string', enum: ['cat', 'dog'] },
+                },
+              },
+            };
+            const variants = [{ $ref: '#/components/schemas/Kind' }, { type: 'number' }];
+            const schema = {
+              type: 'object',
+              properties: {
+                read: { readOnly: true, [keyword]: variants },
+                write: { writeOnly: true, [keyword]: variants },
+                both: { [keyword]: variants },
+              },
+            };
+
+            result = sample(schema, {}, spec);
+            expect(result).toEqual({ read: 'cat', write: 'cat', both: 'cat' });
+
+            result = sample(schema, { skipReadOnly: true }, spec);
+            expect(result).toEqual({ write: 'cat', both: 'cat' });
+
+            result = sample(schema, { skipWriteOnly: true }, spec);
+            expect(result).toEqual({ read: 'cat', both: 'cat' });
+          }
+        }
+      });
     });
   });
 
