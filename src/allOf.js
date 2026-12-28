@@ -1,5 +1,5 @@
 import { traverse } from './traverse';
-import { isAnnotatedRef, mergeDeep, SKIP_SYMBOL, stripSkipped } from './utils';
+import { addsNothingToSample, isAnnotatedRef, mergeDeep, SKIP_SYMBOL, stripSkipped } from './utils';
 
 
 export function allOfSample(into, children, options, spec, context) {
@@ -15,6 +15,10 @@ export function allOfSample(into, children, options, spec, context) {
       isAllOfChild: true,
       ...(flattenXmlRefs && { flattenXmlRef: true }),
     });
+    // Such a child is sampled as a bare type, which must not replace the value sampled so far
+    const lastValue = subSamples.length > 0 ? subSamples[subSamples.length - 1] : res.value;
+    const keepsValue = lastValue != null && addsNothingToSample(subSchema)
+      && (res.type ? type === res.type : typeof value === typeof lastValue);
     if (res.type && type && type !== res.type) {
       console.warn('allOf: schemas with different types can\'t be merged');
       res.type = type;
@@ -22,7 +26,7 @@ export function allOfSample(into, children, options, spec, context) {
     res.type = res.type || type;
     res.readOnly = res.readOnly || readOnly;
     res.writeOnly = res.writeOnly || writeOnly;
-    if (value != null) subSamples.push(value);
+    if (value != null && !keepsValue) subSamples.push(value);
   }
 
   if (res.type === 'object') {

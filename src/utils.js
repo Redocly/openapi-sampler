@@ -96,6 +96,12 @@ function isAnnotationOnly(schema) {
     && !STRUCTURAL_KEYWORDS.some(keyword => schema[keyword] !== undefined);
 }
 
+// A schema with at most a type and annotations, like `{ description: "..." }`, which says nothing about the value to sample
+export function addsNothingToSample(schema) {
+  return isAnnotationOnly(schema) && inferType({ ...schema, type: undefined }) === null
+    && ['format', 'if', 'not', 'contains'].every(keyword => schema[keyword] === undefined);
+}
+
 function isSingleRefAllOf(allOf) {
   if (!Array.isArray(allOf)) return false;
   const refs = allOf.filter(child => child?.$ref);
