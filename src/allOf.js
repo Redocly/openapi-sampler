@@ -25,6 +25,12 @@ export function allOfSample(into, children, options, spec, context) {
     if (value != null) subSamples.push(value);
   }
 
+  // Values taken from `examples`, `default`, `const` or `enum` come without a type
+  const samples = [res.value, ...subSamples].filter(sample => sample != null);
+  if (!res.type && samples.length > 1 && samples.every(isPlainObject)) {
+    res.type = 'object';
+  }
+
   if (res.type === 'object') {
     res.value = mergeDeep(res.value || {}, ...subSamples.filter(sample => typeof sample === 'object'));
     for (const key in res.value) {
@@ -46,4 +52,8 @@ export function allOfSample(into, children, options, spec, context) {
     res.value = lastSample != null ? lastSample : res.value;
     return res;
   }
+}
+
+function isPlainObject(value) {
+  return typeof value === 'object' && !Array.isArray(value);
 }

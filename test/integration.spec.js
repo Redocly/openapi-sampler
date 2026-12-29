@@ -352,6 +352,33 @@ describe('Integration', () => {
       expect(result).toEqual(expected);
     });
 
+    it.each([
+      ['examples', value => ({ examples: [value] })],
+      ['default', value => ({ default: value })],
+      ['const', value => ({ const: value })],
+      ['enum', value => ({ enum: [value] })],
+    ])('should merge objects sampled from %s in allOf', (keyword, withValue) => {
+      const spec = {
+        openapi: '3.1.0',
+        components: {
+          schemas: {
+            Pet: { type: 'object', properties: { name: { type: 'string' } }, ...withValue({ name: 'Rex' }) },
+            Tag: { type: 'object', properties: { tag: { type: 'string' } }, ...withValue({ tag: 'dog' }) },
+          },
+        },
+      };
+      const allOf = [{ $ref: '#/components/schemas/Pet' }, { $ref: '#/components/schemas/Tag' }];
+
+      expect(sample({ allOf }, {}, spec)).toEqual({ name: 'Rex', tag: 'dog' });
+      expect(sample({ allOf: [{ allOf }, withValue({ age: 3 })] }, {}, spec)).toEqual({ name: 'Rex', tag: 'dog', age: 3 });
+      expect(sample({ oneOf: [withValue({ age: 3 })], allOf: [allOf[0]] }, {}, spec)).toEqual({ name: 'Rex', age: 3 });
+    });
+
+    it('should keep the last sample in allOf if not all of them are objects', () => {
+      expect(sample({ allOf: [{ examples: [{ name: 'Rex' }] }, { examples: ['Rex'] }] })).toEqual('Rex');
+      expect(sample({ allOf: [{ examples: [['Rex']] }, { examples: [['Max']] }] })).toEqual(['Max']);
+    });
+
     it('should not throw for array allOf', () => {
       schema = {
         'type': 'array',
