@@ -58,6 +58,36 @@ describe('sampleNumber', () => {
     expect(res).toBe(0.5);
   });
 
+  it('should return middle point if the next integer exceeds the upper bound for draft v7', () => {
+    res = sampleNumber({exclusiveMinimum: 0, maximum: 0.5});
+    expect(res).toBe(0.25);
+    res = sampleNumber({exclusiveMinimum: 0, exclusiveMaximum: 0.5});
+    expect(res).toBe(0.25);
+    res = sampleNumber({exclusiveMinimum: -0.5, exclusiveMaximum: 0});
+    expect(res).toBe(-0.25);
+    res = sampleNumber({exclusiveMinimum: 0, maximum: 0.5, exclusiveMaximum: 0.75});
+    expect(res).toBe(0.25);
+    res = sampleNumber({exclusiveMinimum: 0, maximum: 0.75, exclusiveMaximum: 0.5});
+    expect(res).toBe(0.25);
+  });
+
+  it('should return maximum if there is no number between it and exclusiveMinimum for draft v7', () => {
+    res = sampleNumber({exclusiveMinimum: 0.5, maximum: 0.5 + Number.EPSILON / 2});
+    expect(res).toBe(0.5 + Number.EPSILON / 2);
+  });
+
+  it('should return a finite number for large bounds for draft v7', () => {
+    res = sampleNumber({exclusiveMinimum: 1e308, maximum: 1.5e308});
+    expect(res).toBe(1.25e308);
+    res = sampleNumber({exclusiveMinimum: 2 ** 53});
+    expect(res).toBe(2 ** 53);
+  });
+
+  it('should return the next integer if it equals maximum for draft v7', () => {
+    res = sampleNumber({exclusiveMinimum: 0, maximum: 1});
+    expect(res).toBe(1);
+  });
+
   it('should return minimum of 0 if both minimum and maximum are specified', () => {
     res = sampleNumber({minimum: 0, maximum: 10});
     expect(res).toBe(0);

@@ -42,6 +42,12 @@ function sampleNumberValue(schema) {
       if (res === schema.exclusiveMaximum) {
         res = (res + Math.floor(schema.exclusiveMaximum) - 1) / 2;
       }
+      const maximum = Math.min(...[schema.maximum, schema.exclusiveMaximum].filter(Number.isFinite));
+      if (maximum !== Infinity && (res <= schema.exclusiveMinimum || exceedsMaximum(res, schema))) {
+        const middle = schema.exclusiveMinimum / 2 + maximum / 2;
+        // The middle of two adjacent floats rounds to one of them
+        res = middle > schema.exclusiveMinimum ? middle : maximum;
+      }
     } else if (Number.isFinite(schema.exclusiveMaximum)) {
       res = Math.floor(schema.exclusiveMaximum) - 1;
     } else if (Number.isFinite(schema.maximum)) {
