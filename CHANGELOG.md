@@ -1,5 +1,11 @@
 # openapi-sampler
 
+## 1.8.2
+
+### Patch Changes
+
+- c252e57: Fixed the sample of a number with an `exclusiveMinimum` and no `minimum`, which could be above `maximum` or `exclusiveMaximum`.
+
 ## 1.8.1
 
 ### Patch Changes
