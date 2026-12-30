@@ -732,6 +732,56 @@ describe('Integration', () => {
         expect(result).toEqual(expected);
       });
 
+      it.each(['oneOf', 'anyOf'])('should sample null if the first variant of %s is null', (keyword) => {
+        const spec = {
+          openapi: '3.1.0',
+          components: { schemas: { User: { type: 'object', properties: { login: { type: 'string' } } } } },
+        };
+        const nullableUser = { [keyword]: [{ type: 'null' }, { $ref: '#/components/schemas/User' }] };
+        const schema = {
+          type: 'object',
+          properties: {
+            owner: nullableUser,
+            members: { type: 'array', items: nullableUser },
+          },
+        };
+
+        expect(sample(nullableUser, {}, spec)).toEqual(null);
+        expect(sample(schema, {}, spec)).toEqual({ owner: null, members: [null] });
+      });
+
+      it.each(['oneOf', 'anyOf'])('should not replace a value from another allOf branch with the null of %s', (keyword) => {
+        const spec = {
+          openapi: '3.1.0',
+          components: { schemas: { User: { type: 'object', properties: { login: { type: 'string' } } } } },
+        };
+        const user = { $ref: '#/components/schemas/User' };
+        const branch = (owner) => ({ type: 'object', properties: { owner, team: { type: 'object', properties: { owner } } } });
+        const branches = [branch(user), branch({ [keyword]: [{ type: 'null' }, user] })];
+        const expected = { owner: { login: 'string' }, team: { owner: { login: 'string' } } };
+
+        expect(sample({ allOf: branches }, {}, spec)).toEqual(expected);
+        expect(sample({ allOf: [...branches].reverse() }, {}, spec)).toEqual(expected);
+        expect(sample({ allOf: [branches[1], branches[1]] }, {}, spec)).toEqual({ owner: null, team: { owner: null } });
+      });
+
+      it.each(['oneOf', 'anyOf'])('should sample a first variant of %s without a type like the same schema on its own', (keyword) => {
+        const variant = { description: 'Anything' };
+
+        expect(sample(variant)).toEqual(null);
+        expect(sample({ [keyword]: [variant, { type: 'string' }] })).toEqual(null);
+      });
+
+      it.each(['oneOf', 'anyOf'])('should keep the sampled properties next to %s if the variant has no type', (keyword) => {
+        const schema = {
+          type: 'object',
+          properties: { login: { type: 'string' } },
+          [keyword]: [{ description: 'Any user' }],
+        };
+
+        expect(sample(schema)).toEqual({ login: 'string' });
+      });
+
       it('should prefer oneOf if anyOf and oneOf are on the same level', () => {
         schema = {
           anyOf: [

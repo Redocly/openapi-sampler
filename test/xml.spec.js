@@ -865,6 +865,10 @@ describe('XML', () => {
 `);
     });
 
+    it('should not throw for a root oneOf whose first variant is null', () => {
+      expect(() => sample({ oneOf: [{ type: 'null' }, { type: 'string' }] }, options, spec)).not.toThrow();
+    });
+
     it('should name unnamed scalar items of an array nested in an array root', () => {
       const schema = {
         type: 'array',

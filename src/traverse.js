@@ -1,7 +1,7 @@
 import { _samplers } from './openapi-sampler';
 import { allOfSample } from './allOf';
 import { inferType } from './infer';
-import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeDeep, mergeSchemas, popSchemaStack, resolveRef, wrapLiteralArrays } from './utils';
+import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeSamples, mergeSchemas, popSchemaStack, resolveRef, wrapLiteralArrays } from './utils';
 
 let $refCache = {};
 // for circular JS references we use additional array and not object as we need to compare entire schemas and not strings
@@ -180,10 +180,12 @@ export function traverse(schema, options, spec, context) {
         subSchemaExample = traverse(selectedSubSchema, options, spec, context);
         seenSchemasStack.pop();
       }
-      const isMergeable = typeof localExample.value === 'object' && typeof subSchemaExample.value === 'object';
+      // typeof null is 'object', but merging two nulls gives an empty object. XML has no null, so there it stays an empty element.
+      const isNull = localExample.value === null && subSchemaExample.value === null && options.format !== 'xml';
+      const isMergeable = !isNull && typeof localExample.value === 'object' && typeof subSchemaExample.value === 'object';
 
       result = applyDiscriminator(
-        isMergeable ? { ...subSchemaExample, value: mergeDeep(localExample.value, subSchemaExample.value) } : subSchemaExample,
+        isMergeable ? { ...subSchemaExample, value: mergeSamples(localExample.value, subSchemaExample.value) } : subSchemaExample,
         schema.discriminator,
         variant,
         spec,
