@@ -34,6 +34,16 @@ export function ensureMinLength(sample, min) {
 }
 
 export function mergeDeep(...objects) {
+  return mergeAll(objects, false);
+}
+
+// Like mergeDeep, but a later null doesn't replace a value: another allOf branch may not allow null.
+// Only for samples. In a schema, null can be meant to replace a value, e.g. `default: null` next to a $ref.
+export function mergeSamples(...samples) {
+  return mergeAll(samples, true);
+}
+
+function mergeAll(objects, keepValueOverNull) {
   const isObject = obj => obj && typeof obj === 'object';
 
   return objects.reduce((prev, obj) => {
@@ -46,8 +56,12 @@ export function mergeDeep(...objects) {
         return;
       }
 
+      if (keepValueOverNull && oVal === null && pVal !== undefined) {
+        return;
+      }
+
       if (isObject(pVal) && isObject(oVal)) {
-        prev[key] = mergeDeep(pVal, oVal);
+        prev[key] = mergeAll([pVal, oVal], keepValueOverNull);
       } else {
         prev[key] = oVal;
       }

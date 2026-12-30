@@ -1,5 +1,5 @@
 import { traverse } from './traverse';
-import { isAnnotatedRef, mergeDeep, SKIP_SYMBOL, stripSkipped } from './utils';
+import { isAnnotatedRef, mergeSamples, SKIP_SYMBOL, stripSkipped } from './utils';
 
 
 export function allOfSample(into, children, options, spec, context) {
@@ -26,7 +26,7 @@ export function allOfSample(into, children, options, spec, context) {
   }
 
   if (res.type === 'object') {
-    res.value = mergeDeep(res.value || {}, ...subSamples.filter(sample => typeof sample === 'object'));
+    res.value = mergeSamples(res.value || {}, ...subSamples.filter(sample => typeof sample === 'object'));
     for (const key in res.value) {
       if (res.value[key] === SKIP_SYMBOL) {
         delete res.value[key];

@@ -1,7 +1,7 @@
 import { _samplers } from './openapi-sampler';
 import { allOfSample } from './allOf';
 import { inferType } from './infer';
-import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeDeep, popSchemaStack, resolveRef } from './utils';
+import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeDeep, mergeSamples, popSchemaStack, resolveRef } from './utils';
 
 let $refCache = {};
 // for circular JS references we use additional array and not object as we need to compare entire schemas and not strings
@@ -168,7 +168,7 @@ export function traverse(schema, options, spec, context) {
       const isMergeable = !isNull && typeof localExample.value === 'object' && typeof subSchemaExample.value === 'object';
 
       result = applyDiscriminator(
-        isMergeable ? { ...subSchemaExample, value: mergeDeep(localExample.value, subSchemaExample.value) } : subSchemaExample,
+        isMergeable ? { ...subSchemaExample, value: mergeSamples(localExample.value, subSchemaExample.value) } : subSchemaExample,
         schema.discriminator,
         variant,
         spec,
