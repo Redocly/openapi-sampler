@@ -32,6 +32,8 @@ describe('sampleNumber', () => {
   it('should return middle point if boundary integer is not possible for draft v7', () => {
     res = sampleNumber({exclusiveMinimum: 2, exclusiveMaximum: 3});
     expect(res).toBe(2.5);
+    res = sampleNumber({exclusiveMinimum: 2.2, exclusiveMaximum: 3});
+    expect(res).toBe(2.5);
   });
 
   // [2, 3] -> 2
