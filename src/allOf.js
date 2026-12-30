@@ -10,7 +10,7 @@ export function allOfSample(into, children, options, spec, context) {
 
   for (let subSchema of children) {
     const childSchema = subSchema.$ref ? { ...subSchema } : { type: res.type, ...subSchema };
-    const { type, readOnly, writeOnly, value } = traverse(childSchema, options, spec, {
+    const { type, readOnly, writeOnly, value, isIncomplete } = traverse(childSchema, options, spec, {
       ...context,
       isAllOfChild: true,
       ...(flattenXmlRefs && { flattenXmlRef: true }),
@@ -22,6 +22,7 @@ export function allOfSample(into, children, options, spec, context) {
     res.type = res.type || type;
     res.readOnly = res.readOnly || readOnly;
     res.writeOnly = res.writeOnly || writeOnly;
+    res.isIncomplete = res.isIncomplete || isIncomplete;
     if (value != null) subSamples.push(value);
   }
 
