@@ -1,5 +1,27 @@
 # openapi-sampler
 
+## 1.8.1
+
+### Patch Changes
+
+- 6f61cbf: Fixed samples of schemas with `if`/`then`, where the `required` list of `if` or `then` overwrote required properties of the schema.
+- 733a896: Fixed the sample of an `integer` with a fractional `minimum` or `maximum`, which was not an integer.
+- 7393ad4: Fixed array samples where items after a tuple were `null` instead of following the array's item schema.
+- ca3f8fa: Fixed `readOnly` and `writeOnly` next to `oneOf` or `anyOf` being ignored in OpenAPI 3.0 when the sampled variant is a `$ref`.
+- 526b085: Respect `maxProperties` when sampling objects with `additionalProperties` and no declared `properties`.
+- 3983106: Respect `maxItems` when sampling arrays whose `prefixItems` specify more positions than the limit allows.
+- 733a896: Fixed the sample of a string with `maxLength: 0`, which was `"string"` instead of an empty string.
+
+## 1.8.0
+
+### Minor Changes
+
+- a566c9d: Added the `maxSampleNodes` option to limit the size of a sample.
+
+### Patch Changes
+
+- 2a9708f: Fixed XML samples of `example`, `default`, `const`, and `enum` values: nested arrays now get their wrapper element and item names, as sampled arrays do.
+
 ## 1.7.12
 
 ### Patch Changes

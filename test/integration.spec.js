@@ -658,6 +658,47 @@ describe('Integration', () => {
       expect(result).toEqual(expected);
     })
 
+    describe('required in if/then', () => {
+      const string = { type: 'string' };
+      const refund = {
+        type: 'object',
+        properties: { type: string, id: string, note: string },
+        required: ['type', 'id'],
+        if: { properties: { type: { const: 'refund' } }, required: ['type'] },
+        then: { properties: { reason: string, comment: string }, required: ['reason'] },
+      };
+
+      it('should keep the required properties of the schema, if and then', () => {
+        result = sample(refund, { skipNonRequired: true });
+        expect(result).toEqual({ type: 'refund', id: 'string', reason: 'string' });
+      });
+
+      it('should keep the required properties of a nested if/then', () => {
+        schema = {
+          ...refund,
+          then: {
+            ...refund.then,
+            if: { properties: { reason: { const: 'other' } } },
+            then: { required: ['comment'] },
+          },
+        };
+        result = sample(schema, { skipNonRequired: true });
+        expect(result).toEqual({ type: 'refund', id: 'string', reason: 'other', comment: 'string' });
+      });
+
+      it('should keep the required properties of an if/then inside allOf', () => {
+        schema = { allOf: [refund, { properties: { total: { type: 'number' } }, required: ['total'] }] };
+        result = sample(schema, { skipNonRequired: true });
+        expect(result).toEqual({ type: 'refund', id: 'string', reason: 'string', total: 0 });
+      });
+
+      it('should prefer the required properties when maxProperties is exceeded', () => {
+        schema = { ...refund, properties: { note: string, type: string, id: string }, maxProperties: 3 };
+        result = sample(schema);
+        expect(result).toEqual({ type: 'refund', id: 'string', reason: 'string' });
+      });
+    });
+
     describe('oneOf and anyOf', () => {
       it('should support oneOf', () => {
         schema = {
@@ -1118,6 +1159,155 @@ describe('Integration', () => {
           expect(result).toEqual({ id: 'string', name: 'string' });
         }
       });
+
+      it('should apply readOnly and writeOnly next to a oneOf or anyOf with a $ref', () => {
+        for (const version of [{ openapi: '3.0.3' }, { openapi: '3.1.0' }]) {
+          for (const keyword of ['oneOf', 'anyOf']) {
+            const spec = {
+              ...version,
+              components: {
+                schemas: {
+                  Kind: { type: 'string', enum: ['cat', 'dog'] },
+                },
+              },
+            };
+            const variants = [{ $ref: '#/components/schemas/Kind' }, { type: 'number' }];
+            const schema = {
+              type: 'object',
+              properties: {
+                read: { readOnly: true, [keyword]: variants },
+                write: { writeOnly: true, [keyword]: variants },
+                both: { [keyword]: variants },
+              },
+            };
+
+            result = sample(schema, {}, spec);
+            expect(result).toEqual({ read: 'cat', write: 'cat', both: 'cat' });
+
+            result = sample(schema, { skipReadOnly: true }, spec);
+            expect(result).toEqual({ write: 'cat', both: 'cat' });
+
+            result = sample(schema, { skipWriteOnly: true }, spec);
+            expect(result).toEqual({ read: 'cat', both: 'cat' });
+          }
+        }
+      });
+    });
+  });
+
+  describe('maxSampleNodes', () => {
+    const chain = {
+      type: 'object',
+      properties: {
+        a: {
+          type: 'object',
+          properties: {
+            b: {
+              type: 'object',
+              properties: {
+                c: { type: 'object', properties: { d: { type: 'string' } } },
+              },
+            },
+          },
+        },
+      },
+    };
+
+    // Each schema has an `id` and a link to each of the other schemas
+    function linkedSpec(count, link = ref => ref, extra = {}) {
+      const schemas = {};
+      for (let i = 0; i < count; i++) {
+        const properties = { id: { type: 'string' } };
+        for (let j = 0; j < count; j++) {
+          if (j !== i) properties[`E${j}`] = link({ $ref: `#/components/schemas/E${j}` });
+        }
+        schemas[`E${i}`] = { type: 'object', properties, ...extra };
+      }
+      return { components: { schemas } };
+    }
+
+    function countValues(value) {
+      if (value === null || typeof value !== 'object') return 1;
+      return 1 + Object.values(value).reduce((sum, child) => sum + countValues(child), 0);
+    }
+
+    it('should not change a sample that fits', () => {
+      result = sample(chain, { maxSampleNodes: 5 });
+      expect(result).toEqual({ a: { b: { c: { d: 'string' } } } });
+    });
+
+    it('should sample to the largest depth that fits', () => {
+      expect(sample(chain, { maxSampleNodes: 4 })).toEqual({ a: { b: { c: {} } } });
+      expect(sample(chain, { maxSampleNodes: 3 })).toEqual({ a: { b: {} } });
+    });
+
+    it('should count from maxSampleDepth down', () => {
+      result = sample(chain, { maxSampleDepth: 2, maxSampleNodes: 3 });
+      expect(result).toEqual({ a: { b: {} } });
+    });
+
+    it('should stop at the limit when the smallest depth does not fit', () => {
+      schema = {
+        type: 'object',
+        properties: { a: { type: 'string' }, b: { type: 'string' }, c: { type: 'string' } },
+      };
+      result = sample(schema, { maxSampleNodes: 3 });
+      expect(JSON.stringify(result)).toBe('{"a":"string","b":"string"}');
+    });
+
+    it('should keep the properties of the items of a root array', () => {
+      schema = {
+        type: 'array',
+        items: { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } } },
+      };
+      result = sample(schema, { maxSampleNodes: 3 });
+      expect(JSON.stringify(result)).toBe('[{"a":"string"}]');
+    });
+
+    it('should limit a sample of schemas that all refer to each other', () => {
+      const spec = linkedSpec(10);
+      schema = { $ref: '#/components/schemas/E0' };
+      result = sample(schema, { maxSampleDepth: 8, maxSampleNodes: 1000 }, spec);
+      expect(result).toEqual(sample(schema, { maxSampleDepth: 3 }, spec));
+      expect(Object.keys(result)).toEqual(['id', 'E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'E9']);
+    });
+
+    it('should count the schemas that the depth cuts off', () => {
+      const spec = linkedSpec(60, ref => ({ type: 'array', items: ref }));
+      result = sample({ $ref: '#/components/schemas/E0' }, { maxSampleDepth: 8, maxSampleNodes: 1000 }, spec);
+      expect(countValues(result)).toBeLessThanOrEqual(1000);
+    });
+
+    it('should limit schemas that have allOf next to properties', () => {
+      const spec = linkedSpec(8, ref => ref, { allOf: [{ type: 'object', properties: { base: { type: 'string' } } }] });
+      result = sample({ $ref: '#/components/schemas/E0' }, { maxSampleDepth: 8, maxSampleNodes: 1000 }, spec);
+      expect(countValues(result)).toBeLessThanOrEqual(1000);
+      expect(result.id).toBe('string');
+    });
+
+    it('should use the default depth when maxSampleDepth is not a finite number', () => {
+      const expected = { a: { b: { c: {} } } };
+      expect(sample(chain, { maxSampleDepth: Infinity, maxSampleNodes: 4 })).toEqual(expected);
+      expect(sample(chain, { maxSampleDepth: undefined, maxSampleNodes: 4 })).toEqual(expected);
+    });
+
+    it('should not limit the sample when maxSampleNodes is 0', () => {
+      result = sample(chain, { maxSampleNodes: 0 });
+      expect(result).toEqual({ a: { b: { c: { d: 'string' } } } });
+    });
+
+    it('should print a warning once', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      schema = { type: 'object', properties: { a: { oneOf: [{ type: 'string' }], anyOf: [{ type: 'number' }] }, b: chain } };
+      sample(schema, { maxSampleNodes: 6 });
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
+
+    it('should not limit the next sample', () => {
+      sample(chain, { maxSampleNodes: 3 });
+      result = sample(chain);
+      expect(result).toEqual({ a: { b: { c: { d: 'string' } } } });
     });
   });
 

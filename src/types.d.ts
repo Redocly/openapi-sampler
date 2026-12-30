@@ -8,6 +8,7 @@ export interface Options {
   readonly enablePatterns?: boolean;
   readonly format?: 'json' | 'xml';
   readonly maxSampleDepth?: number;
+  readonly maxSampleNodes?: number;
 }
 
 export function sample(schema: JSONSchema7, options?: Options, document?: object): unknown;

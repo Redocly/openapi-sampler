@@ -49,7 +49,7 @@ function defaultSample(min, max, _propertyName, pattern, enablePatterns = false)
     return sample;
   }
   let res = ensureMinLength('string', min);
-  if (max && res.length > max) {
+  if (typeof max === 'number' && res.length > max) {
     res = res.substring(0, max);
   }
   return res;

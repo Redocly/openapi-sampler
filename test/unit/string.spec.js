@@ -29,6 +29,11 @@ describe('sampleString', () => {
     expect(res.length).toBe(2);
   });
 
+  it('should return an empty string if maxLength is 0', () => {
+    res = sampleString({maxLength: 0});
+    expect(res).toBe('');
+  });
+
   it('should return email for format email', () => {
     res = sampleString({format: 'email'});
     expect(res).toBe('user@example.com');

@@ -151,6 +151,14 @@ describe('sampleObject', () => {
     });
   });
 
+  it.each([
+    [0, {}],
+    [1, {property1: 'string'}],
+  ])('should respect maxProperties: %i when only additionalProperties is defined', (maxProperties, expected) => {
+    res = sampleObject({additionalProperties: {type: 'string'}, maxProperties});
+    expect(res).toEqual(expected);
+  });
+
   it('should use custom property name when x-additionalPropertiesName is defined', () => {
     res = sampleObject({additionalProperties: {type: 'string', 'x-additionalPropertiesName': 'attribute-name'}});
     expect(res).toEqual({
