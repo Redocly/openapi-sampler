@@ -123,7 +123,7 @@ export function traverse(schema, options, spec, context) {
     if (schema.anyOf) {
       if (!options.quiet) console.warn('oneOf and anyOf are not supported on the same level. Skipping anyOf');
     }
-    return traverseOneOrAnyOf(schema, schema.oneOf[0]);
+    return traverseOneOrAnyOf(schema, schema.oneOf[0], schema.oneOf.slice(1));
   }
 
   if (schema.anyOf && schema.anyOf.length) {
@@ -161,7 +161,7 @@ export function traverse(schema, options, spec, context) {
     type: type
   };
 
-  function traverseOneOrAnyOf(schema, variant) {
+  function traverseOneOrAnyOf(schema, variant, otherVariants = []) {
     let result = tryInferExample(schema, options, spec, context);
     if (result === undefined) {
       // Make sure to pass down readOnly and writeOnly annotations from the parent
@@ -170,7 +170,51 @@ export function traverse(schema, options, spec, context) {
         writeOnly: schema.writeOnly
       }, variant);
 
-      const localExample = traverse({ ...schema, oneOf: undefined, anyOf: undefined }, options, spec, context);
+      const resolveVariant = sub => {
+        if (!sub || !sub.$ref) return sub;
+        try {
+          return resolveRef(sub, spec).referenced;
+        } catch {
+          return sub;
+        }
+      };
+
+      const resolvedVariant = resolveVariant(variant);
+      const parentRequired = Array.isArray(schema.required) ? schema.required : [];
+      const variantRequired = Array.isArray(resolvedVariant?.required) ? resolvedVariant.required : [];
+
+      const localSchema = { ...schema, oneOf: undefined, anyOf: undefined };
+      if (variantRequired.length) {
+        localSchema.required = [...new Set([...parentRequired, ...variantRequired])];
+      }
+
+      if (otherVariants.length && localSchema.properties && typeof localSchema.properties === 'object') {
+        const keepKeys = new Set([
+          ...(localSchema.required || []),
+          ...Object.keys(resolvedVariant?.properties || {}),
+        ]);
+        const excludedKeys = new Set();
+        for (const other of otherVariants) {
+          const resolvedOther = resolveVariant(other);
+          if (!Array.isArray(resolvedOther?.required) || !resolvedOther.required.length) continue;
+          for (const key of resolvedOther.required) {
+            if (!keepKeys.has(key)) {
+              excludedKeys.add(key);
+            }
+          }
+        }
+        if (excludedKeys.size) {
+          const filteredProperties = {};
+          for (const key of Object.keys(localSchema.properties)) {
+            if (!excludedKeys.has(key)) {
+              filteredProperties[key] = localSchema.properties[key];
+            }
+          }
+          localSchema.properties = filteredProperties;
+        }
+      }
+
+      const localExample = traverse(localSchema, options, spec, context);
       let subSchemaExample;
       if (seenSchemasStack.includes(variant)) {
         subSchemaExample = getResultForCircular(inferType(variant));
