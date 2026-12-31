@@ -37,6 +37,11 @@ export function sampleObject(schema, options = {}, spec, context) {
         return;
       }
 
+      // An optional property is better left out than sampled as a circular value that does not match its schema
+      if (sample.isIncomplete && !requiredPropertiesMap.hasOwnProperty(propertyName)) {
+        return;
+      }
+
       if (options?.format === 'xml') {
         const { propertyName: newPropertyName, value } = applyXMLAttributes(sample, schema.properties[propertyName], { propertyName }, spec);
         if (newPropertyName) {
@@ -68,7 +73,9 @@ export function sampleObject(schema, options = {}, spec, context) {
     }
 
     for (const name of names) {
-      res[name] = traverse(schema.additionalProperties, options, spec, { depth: depth + 1 }).value;
+      const { value, isIncomplete } = traverse(schema.additionalProperties, options, spec, { depth: depth + 1 });
+      if (isIncomplete && !schema.minProperties) continue;
+      res[name] = value;
     }
   }
 

@@ -1082,6 +1082,65 @@ describe('Integration', () => {
         }
       });
 
+      describe('when an empty object does not match the recursive schema', () => {
+        const recursiveSpec = (person, extra = {}) => ({
+          openapi: '3.1.0',
+          components: {
+            schemas: {
+              Person: { type: 'object', required: ['name'], ...person, properties: { name: { type: 'string' }, ...person.properties } },
+              ...extra,
+            },
+          },
+        });
+        const Person = { $ref: '#/components/schemas/Person' };
+
+        it('should leave out optional properties and array items', () => {
+          const spec = recursiveSpec({
+            required: ['name', 'friends'],
+            properties: { friend: Person, friends: { type: 'array', items: Person } },
+          });
+          expect(sample(Person, {}, spec)).toStrictEqual({ name: 'string', friends: [] });
+        });
+
+        it.each([
+          ['allOf', { allOf: [Person] }],
+          ['oneOf', { oneOf: [Person, { type: 'null' }] }],
+          ['anyOf', { anyOf: [Person, { type: 'null' }] }],
+        ])('should leave them out when the $ref is inside %s', (_, friend) => {
+          const spec = recursiveSpec({ properties: { friend, friends: { type: 'array', items: friend } } });
+          expect(sample(Person, {}, spec)).toStrictEqual({ name: 'string', friends: [] });
+        });
+
+        it('should leave out additional properties', () => {
+          const spec = recursiveSpec({ properties: { friends: { type: 'object', additionalProperties: Person } } });
+          expect(sample(Person, {}, spec)).toStrictEqual({ name: 'string', friends: {} });
+        });
+
+        it('should leave out items of a recursive schema without a type', () => {
+          const spec = recursiveSpec({}, {
+            Filter: {
+              oneOf: [{ type: 'object', properties: { and: { type: 'array', items: { $ref: '#/components/schemas/Filter' } } } }],
+            },
+          });
+          expect(sample({ $ref: '#/components/schemas/Filter' }, {}, spec)).toStrictEqual({ and: [] });
+        });
+
+        it('should leave them out of a dereferenced schema', () => {
+          const person = { type: 'object', required: ['name'], properties: { name: { type: 'string' } } };
+          person.properties.friend = person;
+          person.properties.friends = { type: 'array', items: person };
+          expect(sample({ type: 'object', properties: { person } })).toStrictEqual({ person: { name: 'string', friends: [] } });
+        });
+
+        it('should keep required properties and minItems', () => {
+          const spec = recursiveSpec({
+            required: ['name', 'friend'],
+            properties: { friend: Person, friends: { type: 'array', minItems: 2, items: Person } },
+          });
+          expect(sample(Person, {}, spec)).toStrictEqual({ name: 'string', friend: {}, friends: [{}, {}] });
+        });
+      });
+
       it('should keep readOnly and writeOnly of a $ref in oneOf and anyOf', () => {
         for (const version of [{ openapi: '3.1.0' }, {}]) {
           const spec = {

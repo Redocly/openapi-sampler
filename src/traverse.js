@@ -54,13 +54,19 @@ function tryInferExample(schema, options, spec, context) {
   return;
 }
 
+// The empty sample of a circular schema does not match a schema with required properties, or without a known type
+function sampleCircular(schema) {
+  const result = getResultForCircular(inferType(schema));
+  return { ...result, isIncomplete: result.value === undefined || schema.required?.length > 0 };
+}
+
 export function traverse(schema, options, spec, context) {
   if (--nodesLeft < 0) return getResultForCircular(inferType(schema));
 
   // checking circular JS references by checking context
   // because context is passed only when traversing through nested objects happens
   if (context) {
-    if (seenSchemasStack.includes(schema)) return getResultForCircular(inferType(schema));
+    if (seenSchemasStack.includes(schema)) return sampleCircular(schema);
     seenSchemasStack.push(schema);
   }
 
@@ -91,8 +97,7 @@ export function traverse(schema, options, spec, context) {
 
       $refCache[ref] = false;
     } else {
-      const referencedType = inferType(referenced);
-      result = getResultForCircular(referencedType);
+      result = sampleCircular(referenced);
     }
     popSchemaStack(seenSchemasStack, context);
     return result;
@@ -173,7 +178,7 @@ export function traverse(schema, options, spec, context) {
       const localExample = traverse({ ...schema, oneOf: undefined, anyOf: undefined }, options, spec, context);
       let subSchemaExample;
       if (seenSchemasStack.includes(variant)) {
-        subSchemaExample = getResultForCircular(inferType(variant));
+        subSchemaExample = sampleCircular(variant);
       } else {
         // The variant is sampled as a copy, which the cycle check of traverse cannot recognise
         seenSchemasStack.push(variant);
