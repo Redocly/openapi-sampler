@@ -806,6 +806,59 @@ describe('Integration', () => {
           items: { title: 'string', not: {} },
         });
       });
+
+      it('should respect required in oneOf variants and omit properties required only by other variants', () => {
+        schema = {
+          type: 'object',
+          properties: {
+            a: { type: 'string' },
+            b: { type: 'string' },
+          },
+          oneOf: [
+            { required: ['a'] },
+            { required: ['b'] },
+          ],
+        };
+
+        expect(sample(schema)).toEqual({ a: 'string' });
+        expect(sample(schema, { skipNonRequired: true })).toEqual({ a: 'string' });
+      });
+
+      it('should keep shared required and unrelated optional properties with oneOf required variants', () => {
+        schema = {
+          type: 'object',
+          required: ['id'],
+          properties: {
+            id: { type: 'integer' },
+            a: { type: 'string' },
+            b: { type: 'string' },
+            extra: { type: 'boolean' },
+          },
+          oneOf: [
+            { required: ['a'] },
+            { required: ['b'] },
+          ],
+        };
+
+        expect(sample(schema)).toEqual({ id: 0, a: 'string', extra: true });
+        expect(sample(schema, { skipNonRequired: true })).toEqual({ id: 0, a: 'string' });
+      });
+
+      it('should respect required in anyOf variants with skipNonRequired', () => {
+        schema = {
+          type: 'object',
+          properties: {
+            a: { type: 'string' },
+            b: { type: 'string' },
+          },
+          anyOf: [
+            { required: ['a'] },
+            { required: ['b'] },
+          ],
+        };
+
+        expect(sample(schema, { skipNonRequired: true })).toEqual({ a: 'string' });
+      });
     });
 
     describe('inferring type from root schema', () => {
