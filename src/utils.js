@@ -4,6 +4,8 @@ import JsonPointer from 'json-pointer';
 import { inferType } from './infer';
 
 export const SKIP_SYMBOL = Symbol('skip');
+// Marks a property whose schema says nothing about its value, until sample() returns
+export const UNSAMPLED_SYMBOL = Symbol('unsampled');
 
 function pad(number) {
   if (number < 10) {
@@ -43,6 +45,11 @@ export function mergeDeep(...objects) {
 
       // A later allOf sample must not restore a property that was skipped.
       if (pVal === SKIP_SYMBOL) {
+        return;
+      }
+
+      // A property that is only described must not replace a sampled one.
+      if (oVal === UNSAMPLED_SYMBOL && pVal !== undefined) {
         return;
       }
 
@@ -139,6 +146,22 @@ export function stripSkipped(value) {
     }
   }
   return result;
+}
+
+// Writes in place: only objects built by the sampler hold the symbol, never an example from the spec
+export function replaceUnsampled(value, replacement, seen = new Set()) {
+  if (!value || typeof value !== 'object' || seen.has(value)) {
+    return value;
+  }
+  seen.add(value);
+  for (const key of Object.keys(value)) {
+    if (value[key] === UNSAMPLED_SYMBOL) {
+      value[key] = replacement;
+    } else {
+      replaceUnsampled(value[key], replacement, seen);
+    }
+  }
+  return value;
 }
 
 function shouldIgnoreRefSiblings(spec) {
