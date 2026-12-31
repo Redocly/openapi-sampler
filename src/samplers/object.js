@@ -1,6 +1,6 @@
 import { traverse } from '../traverse';
 import { applyXMLAttributes, resolveRef } from '../utils';
-import { SKIP_SYMBOL } from '../utils';
+import { SKIP_SYMBOL, UNSAMPLED_SYMBOL } from '../utils';
 
 export function sampleObject(schema, options = {}, spec, context) {
   let res = {};
@@ -37,15 +37,16 @@ export function sampleObject(schema, options = {}, spec, context) {
         return;
       }
 
+      const unsampled = sample.unsampled && sample.value === null;
       if (options?.format === 'xml') {
         const { propertyName: newPropertyName, value } = applyXMLAttributes(sample, schema.properties[propertyName], { propertyName }, spec);
         if (newPropertyName) {
-          res[newPropertyName] = value;
+          res[newPropertyName] = unsampled && !Object.keys(value).length ? UNSAMPLED_SYMBOL : value;
         } else if (value !== null && typeof value === 'object') {
           res = { ...res, ...value };
         }
       } else {
-        res[propertyName] = sample.value;
+        res[propertyName] = unsampled ? UNSAMPLED_SYMBOL : sample.value;
       }
     });
   }

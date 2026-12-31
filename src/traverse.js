@@ -138,6 +138,7 @@ export function traverse(schema, options, spec, context) {
 
   let example = inferExample(schema, options, spec, context);
   let type = null;
+  let unsampled = false;
   if (example === undefined) {
     example = null;
     type = schema.type;
@@ -147,6 +148,7 @@ export function traverse(schema, options, spec, context) {
     if (!type) {
       type = inferType(schema);
     }
+    unsampled = !type;
     let sampler = _samplers[type];
     if (sampler) {
       example = sampler(schema, options, spec, context);
@@ -158,7 +160,8 @@ export function traverse(schema, options, spec, context) {
     value: example,
     readOnly: schema.readOnly,
     writeOnly: schema.writeOnly,
-    type: type
+    type: type,
+    unsampled,
   };
 
   function traverseOneOrAnyOf(schema, variant) {

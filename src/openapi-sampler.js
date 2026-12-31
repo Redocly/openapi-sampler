@@ -1,7 +1,7 @@
 import { traverse, clearCache, isSampleCutOff } from './traverse';
 import { sampleArray, sampleBoolean, sampleNumber, sampleObject, sampleString } from './samplers/index';
 import { XMLBuilder } from 'fast-xml-parser';
-import { firstRefXml, getXMLAttributes, isArraySchema, isComposedAllOf, isSampledAsArray, nameLiteralItems, prefixed, withNamespace } from './utils';
+import { firstRefXml, getXMLAttributes, isArraySchema, isComposedAllOf, isSampledAsArray, nameLiteralItems, prefixed, replaceUnsampled, withNamespace } from './utils';
 
 export var _samplers = {};
 
@@ -77,6 +77,8 @@ export function sample(schema, options, spec) {
     clearCache();
     result = traverse(schema, opts, spec).value;
   }
+  // XML has no null, a property without a value is an empty element
+  result = replaceUnsampled(result, opts.format === 'xml' ? {} : null);
   if (opts?.format === 'xml') {
     return convertJsonToXml(result, schema, spec);
   }

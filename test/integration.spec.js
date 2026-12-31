@@ -527,6 +527,83 @@ describe('Integration', () => {
     });
   });
 
+  describe('allOf with a property that is only described', () => {
+    const described = { type: 'object', properties: { a: { description: 'test' } } };
+    const withA = a => ({ type: 'object', properties: { a } });
+
+    it('should keep the property of the schema that defines it', () => {
+      const spec = {
+        openapi: '3.1.0',
+        components: {
+          schemas: {
+            Page: { type: 'object', properties: { page: { type: 'integer' }, content: { description: 'Awesome description' } } },
+            Summary: { type: 'object', properties: { id: { type: 'integer' }, name: { type: 'string' } } },
+          },
+        },
+      };
+      const content = { type: 'array', items: { $ref: '#/components/schemas/Summary' } };
+      schema = { allOf: [{ type: 'object', properties: { content } }, { $ref: '#/components/schemas/Page' }] };
+      expect(sample(schema, {}, spec)).toEqual({ content: [{ id: 0, name: 'string' }], page: 0 });
+    });
+
+    it.each([
+      ['string', { type: 'string', example: 'Rex' }, 'Rex'],
+      ['object', { type: 'object', properties: { b: { type: 'integer' } } }, { b: 0 }],
+      ['boolean', { type: 'boolean', example: false }, false],
+      ['explicit null', { type: 'string', example: null }, null],
+    ])('should keep a %s', (_, a, value) => {
+      expect(sample({ allOf: [withA(a), described] })).toEqual({ a: value });
+    });
+
+    it('should keep the property of the schema next to allOf', () => {
+      expect(sample({ ...withA({ type: 'integer', minimum: 5 }), allOf: [described] })).toEqual({ a: 5 });
+    });
+
+    it('should keep a property of a nested object', () => {
+      expect(sample({ allOf: [withA(withA({ type: 'integer', minimum: 5 })), withA(described)] })).toEqual({ a: { a: 5 } });
+    });
+
+    it('should keep the property when a oneOf variant only describes it', () => {
+      expect(sample({ ...withA({ type: 'integer', minimum: 5 }), oneOf: [described] })).toEqual({ a: 5 });
+    });
+
+    it('should still merge an object whose oneOf variant is only described', () => {
+      const a = { ...withA({ type: 'integer' }), oneOf: [{ description: 'test' }] };
+      expect(sample({ allOf: [withA({ type: 'object', properties: { b: { type: 'integer' } } }), withA(a)] })).toEqual({ a: { a: 0, b: 0 } });
+    });
+
+    it('should keep the property when an allOf in it only describes it', () => {
+      const nested = withA({ allOf: [{ description: 'test' }, { title: 'test' }] });
+      expect(sample({ allOf: [withA({ type: 'integer', minimum: 5 }), nested] })).toEqual({ a: 5 });
+    });
+
+    it.each([
+      ['type', { type: 'null' }],
+      ['example', { example: null }],
+      ['const', { const: null }],
+      ['default', { default: null }],
+      ['allOf', { allOf: [{ description: 'test' }, { example: null }] }],
+    ])('should still replace the property by a null from %s', (_, a) => {
+      expect(sample({ allOf: [withA({ type: 'string' }), withA(a)] })).toEqual({ a: null });
+    });
+
+    it('should use null when no schema defines the property', () => {
+      expect(sample({ allOf: [described, withA(described)] })).toEqual({ a: { a: null } });
+      expect(sample({ allOf: [described, described] })).toEqual({ a: null });
+    });
+
+    it('should still leave out a property described as readOnly', () => {
+      const readOnly = withA({ description: 'test', readOnly: true });
+      expect(sample({ allOf: [withA({ type: 'string' }), readOnly] }, { skipReadOnly: true })).toEqual({});
+    });
+
+    it('should keep the property in XML', () => {
+      const result = sample({ xml: { name: 'pet' }, allOf: [withA({ type: 'integer', minimum: 5 }), described] }, { format: 'xml' });
+      expect(result).toContain('<a>5</a>');
+      expect(sample({ xml: { name: 'pet' }, allOf: [described, described] }, { format: 'xml' })).toContain('<a></a>');
+    });
+  });
+
   describe('Inheritance', () => {
     it('should support basic allOf', () => {
       schema = {
