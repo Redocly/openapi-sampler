@@ -52,11 +52,11 @@ export function sampleObject(schema, options = {}, spec, context) {
 
   if (schema && typeof schema.additionalProperties === 'object') {
     const propertyName = schema.additionalProperties['x-additionalPropertiesName'] || 'property';
-    let names = [`${String(propertyName)}1`, `${String(propertyName)}2`];
 
     const nameSchema = schema.propertyNames?.$ref ? resolveRef(schema.propertyNames, spec).referenced : schema.propertyNames;
     // A name in `properties` is not an additional property
     const isAdditional = name => !schema.properties || !Object.prototype.hasOwnProperty.call(schema.properties, name);
+    let names = [`${String(propertyName)}1`, `${String(propertyName)}2`].filter(isAdditional);
     if (nameSchema?.enum?.length) {
       names = nameSchema.enum.filter(isAdditional).slice(0, 2);
     } else if (nameSchema && (nameSchema.const !== undefined || nameSchema.format || (nameSchema.pattern && options.enablePatterns))) {
@@ -64,7 +64,16 @@ export function sampleObject(schema, options = {}, spec, context) {
       // A format or a pattern gives one name, so the default names fill the rest of minProperties
       const present = Object.values(res).filter(value => value !== SKIP_SYMBOL).length + sampled.length;
       const missing = nameSchema.const !== undefined ? 0 : (schema.minProperties || 0) - present;
-      names = [...sampled, ...names.filter(isAdditional).slice(0, Math.max(missing, 0))];
+      names = [...sampled, ...names.slice(0, Math.max(missing, 0))];
+    } else if (schema.minProperties && names.length < 2) {
+      const present = Object.values(res).filter(value => value !== SKIP_SYMBOL).length;
+      const needed = Math.min(2, schema.minProperties - present);
+      // At most one candidate per declared property can be taken.
+      const limit = Object.keys(schema.properties).length + 2;
+      for (let i = 3; names.length < needed && i <= limit; i++) {
+        const name = `${String(propertyName)}${i}`;
+        if (isAdditional(name)) names.push(name);
+      }
     }
 
     for (const name of names) {
