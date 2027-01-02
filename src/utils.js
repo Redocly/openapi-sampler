@@ -96,10 +96,24 @@ function isAnnotationOnly(schema) {
     && !STRUCTURAL_KEYWORDS.some(keyword => schema[keyword] !== undefined);
 }
 
-// A schema with at most a type and annotations, like `{ description: "..." }`, which says nothing about the value to sample
-export function addsNothingToSample(schema) {
-  return isAnnotationOnly(schema) && inferType({ ...schema, type: undefined }) === null
-    && ['format', 'if', 'not', 'contains'].every(keyword => schema[keyword] === undefined);
+const ANNOTATION_KEYWORDS = ['description', 'title', 'nullable', 'deprecated', 'readOnly', 'writeOnly', 'externalDocs', 'xml'];
+
+// A schema with only annotations and at most a type, like `{ description: "..." }`
+export function isAnnotation(schema) {
+  return Object.keys(schema).every(key => key === 'type' || ANNOTATION_KEYWORDS.includes(key) || key.startsWith('x-')
+    || schema[key] === undefined);
+}
+
+export function typeOfValue(value) {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return Number.isInteger(value) ? 'integer' : typeof value;
+}
+
+// Whether the type of the schema allows a value of valueType
+export function isOfType(valueType, schema) {
+  const types = [schema.type, schema.nullable && 'null'].flat();
+  return types.includes(valueType) || (valueType === 'integer' && types.includes('number'));
 }
 
 function isSingleRefAllOf(allOf) {
