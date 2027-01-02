@@ -1,7 +1,7 @@
 import { _samplers } from './openapi-sampler';
 import { allOfSample } from './allOf';
 import { inferType } from './infer';
-import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeDeep, mergeSchemas, popSchemaStack, resolveRef, wrapLiteralArrays } from './utils';
+import { applyDiscriminator, applyXMLAttributes, clearLookupTables, getResultForCircular, mergeDeep, mergeSchemas, popSchemaStack, resolveRef, typeOfValue, wrapLiteralArrays } from './utils';
 
 let $refCache = {};
 // for circular JS references we use additional array and not object as we need to compare entire schemas and not strings
@@ -26,7 +26,7 @@ function wrapArraysForXml(value, schema, options, spec, context) {
     : value;
 }
 
-function inferExample(schema, options, spec, context) {
+function inferExample(schema) {
   let example;
   if (schema.const !== undefined) {
     example = schema.const;
@@ -37,15 +37,16 @@ function inferExample(schema, options, spec, context) {
   } else if (schema.default !== undefined) {
     example = schema.default;
   }
-  return wrapArraysForXml(example, schema, options, spec, context);
+  return example;
 }
 
 function tryInferExample(schema, options, spec, context) {
-  const example = inferExample(schema, options, spec, context);
+  const example = inferExample(schema);
   // case when we don't infer example from schema but take from `const`, `examples`, `default` or `enum` keywords
   if (example !== undefined) {
     return {
-      value: example,
+      value: wrapArraysForXml(example, schema, options, spec, context),
+      valueType: typeOfValue(example),
       readOnly: schema.readOnly,
       writeOnly: schema.writeOnly,
       type: null,
@@ -102,6 +103,7 @@ export function traverse(schema, options, spec, context) {
     popSchemaStack(seenSchemasStack, context);
     return {
       value: wrapArraysForXml(schema.example, schema, options, spec, context),
+      valueType: typeOfValue(schema.example),
       readOnly: schema.readOnly,
       writeOnly: schema.writeOnly,
       type: schema.type,
@@ -136,26 +138,29 @@ export function traverse(schema, options, spec, context) {
     return traverse(mergeSchemas(rest, ifSchema, then), options, spec, context);
   }
 
-  let example = inferExample(schema, options, spec, context);
-  let type = null;
-  if (example === undefined) {
-    example = null;
-    type = schema.type;
-    if (Array.isArray(type) && schema.type.length > 0) {
-      type = schema.type[0];
-    }
-    if (!type) {
-      type = inferType(schema);
-    }
-    let sampler = _samplers[type];
-    if (sampler) {
-      example = sampler(schema, options, spec, context);
-    }
+  const inferred = tryInferExample(schema, options, spec, context);
+  if (inferred) {
+    popSchemaStack(seenSchemasStack, context);
+    return inferred;
+  }
+
+  let example = null;
+  let type = schema.type;
+  if (Array.isArray(type) && schema.type.length > 0) {
+    type = schema.type[0];
+  }
+  if (!type) {
+    type = inferType(schema);
+  }
+  let sampler = _samplers[type];
+  if (sampler) {
+    example = sampler(schema, options, spec, context);
   }
 
   popSchemaStack(seenSchemasStack, context);
   return {
     value: example,
+    valueType: type,
     readOnly: schema.readOnly,
     writeOnly: schema.writeOnly,
     type: type

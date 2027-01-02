@@ -352,6 +352,116 @@ describe('Integration', () => {
       expect(result).toEqual(expected);
     });
 
+    describe('allOf with a child that only annotates', () => {
+      const spec = {
+        openapi: '3.0.0',
+        components: {
+          schemas: {
+            Id: { type: 'string', format: 'uuid' },
+            Name: { type: 'string', example: 'Rex' },
+            Age: { type: 'integer', minimum: 5 },
+            Tags: { type: 'array', items: { type: 'string', example: 'good boy' } },
+            Size: { type: 'string', enum: ['big', 'small'] },
+            Flag: { type: 'boolean', example: false },
+            Owners: { type: 'array', example: ['Ann'] },
+            Nickname: { type: 'string', nullable: true, example: null },
+          },
+        },
+      };
+      const annotations = [{ description: 'test' }, { nullable: true }, { readOnly: true }, { title: 'test', deprecated: true }, { 'x-test': 1 }];
+
+      it.each([
+        ['Id', '497f6eca-6276-4993-bfeb-53cbbbba6f08'],
+        ['Name', 'Rex'],
+        ['Age', 5],
+        ['Tags', ['good boy']],
+        ['Size', 'big'],
+        ['Flag', false],
+      ])('should keep the sample of a $ref to %s', (name, value) => {
+        for (const annotation of annotations) {
+          expect(sample({ allOf: [{ $ref: `#/components/schemas/${name}` }, annotation] }, {}, spec)).toEqual(value);
+        }
+      });
+
+      it('should keep the sample of a $ref after an annotation', () => {
+        expect(sample({ allOf: [{ description: 'test' }, { $ref: '#/components/schemas/Name' }] }, {}, spec)).toEqual('Rex');
+      });
+
+      it.each([
+        ['Name', { type: 'string' }, 'Rex'],
+        ['Size', { type: 'string' }, 'big'],
+        ['Age', { type: 'number' }, 5],
+        ['Owners', { type: 'array' }, ['Ann']],
+        ['Nickname', { type: 'string', nullable: true }, null],
+      ])('should keep the sample of a $ref to %s next to an annotation with the type %j', (name, type, value) => {
+        expect(sample({ allOf: [{ $ref: `#/components/schemas/${name}` }, { ...type, description: 'test' }] }, {}, spec)).toEqual(value);
+      });
+
+      it('should keep a null example', () => {
+        expect(sample({ allOf: [{ $ref: '#/components/schemas/Nickname' }, { description: 'test' }] }, {}, spec)).toEqual(null);
+      });
+
+      it('should keep the example of a schema with a list of types', () => {
+        const nullableName = { type: ['string', 'null'], example: 'Rex' };
+        expect(sample({ allOf: [nullableName, { description: 'test' }] })).toEqual('Rex');
+        expect(sample({ allOf: [nullableName, { type: ['string', 'null'], description: 'test' }] })).toEqual('Rex');
+      });
+
+      it('should keep the sample of a nested allOf', () => {
+        const nested = { allOf: [{ $ref: '#/components/schemas/Size' }, { description: 'test' }] };
+        expect(sample({ allOf: [nested, { type: 'string', description: 'test' }] }, {}, spec)).toEqual('big');
+      });
+
+      it.each(['readOnly', 'writeOnly'])('should apply the %s of a child that keeps the sample', keyword => {
+        const skip = { readOnly: 'skipReadOnly', writeOnly: 'skipWriteOnly' }[keyword];
+        schema = {
+          type: 'object',
+          properties: { name: { allOf: [{ $ref: '#/components/schemas/Name' }, { [keyword]: true }] } },
+        };
+        expect(sample(schema, {}, spec)).toEqual({ name: 'Rex' });
+        expect(sample(schema, { [skip]: true }, spec)).toEqual({});
+      });
+
+      it.each([
+        ['Name', { description: 'test' }, 'Rex'],
+        ['Size', { description: 'test' }, 'big'],
+        ['Size', { type: 'string', description: 'test' }, 'big'],
+        ['Name', { xml: { name: 'petName' } }, 'Rex'],
+      ])('should keep the sample of a $ref to %s next to %j in XML', (name, annotation, value) => {
+        schema = {
+          type: 'object',
+          properties: { pet: { allOf: [{ $ref: `#/components/schemas/${name}` }, annotation] } },
+        };
+        expect(sample(schema, { format: 'xml' }, spec)).toContain(`>${value}</`);
+      });
+
+      it('should keep the sample of the schema next to allOf', () => {
+        schema = { type: 'integer', minimum: 5, allOf: [{ description: 'test' }] };
+        expect(sample(schema)).toEqual(5);
+      });
+
+      it('should still apply contains and not', () => {
+        expect(sample({ allOf: [{ type: 'array', items: { type: 'string' } }, { contains: { const: 'admin' } }] })).toEqual(['admin']);
+        expect(sample({ allOf: [{ type: 'string', example: 'admin' }, { not: { enum: ['admin'] } }] })).toEqual('string');
+      });
+
+      it('should apply a bare type that rules out the sample before it', () => {
+        const allOf = [{ oneOf: [{ const: 'x' }, { type: 'boolean' }] }, { type: 'boolean' }];
+        expect(sample({ allOf })).toEqual(true);
+        expect(sample({ type: 'boolean', allOf })).toEqual(true);
+      });
+
+      it.each([
+        [{ format: 'uuid' }, '497f6eca-6276-4993-bfeb-53cbbbba6f08'],
+        [{ minLength: 8 }, 'stringst'],
+        [{ example: 'Rex' }, 'Rex'],
+        [{ enum: ['a', 'b'] }, 'a'],
+        [{ if: {}, then: { format: 'email' } }, 'user@example.com'],
+      ])('should still apply %j after a bare type', (child, value) => {
+        expect(sample({ allOf: [{ type: 'string' }, child] })).toEqual(value);
+      });
+    });
+
     it('should not throw for array allOf', () => {
       schema = {
         'type': 'array',

@@ -1,16 +1,17 @@
 import { traverse } from './traverse';
-import { isAnnotatedRef, mergeDeep, SKIP_SYMBOL, stripSkipped } from './utils';
+import { isAnnotatedRef, isAnnotation, isOfType, mergeDeep, SKIP_SYMBOL, stripSkipped } from './utils';
 
 
 export function allOfSample(into, children, options, spec, context) {
   let res = traverse(into, options, spec);
   const subSamples = [];
+  let sampledType = res.valueType;
 
   const flattenXmlRefs = options.format === 'xml' && !isAnnotatedRef({ ...into, allOf: children });
 
   for (let subSchema of children) {
     const childSchema = subSchema.$ref ? { ...subSchema } : { type: res.type, ...subSchema };
-    const { type, readOnly, writeOnly, value } = traverse(childSchema, options, spec, {
+    const { type, valueType, readOnly, writeOnly, value } = traverse(childSchema, options, spec, {
       ...context,
       isAllOfChild: true,
       ...(flattenXmlRefs && { flattenXmlRef: true }),
@@ -22,8 +23,18 @@ export function allOfSample(into, children, options, spec, context) {
     res.type = res.type || type;
     res.readOnly = res.readOnly || readOnly;
     res.writeOnly = res.writeOnly || writeOnly;
-    if (value != null) subSamples.push(value);
+
+    // A child that only annotates has no value to add, unless its own type rules out the value sampled so far
+    const rulesOutSample = subSchema.type !== undefined && !isOfType(sampledType, subSchema);
+    if (isAnnotation(subSchema) && !rulesOutSample) continue;
+    if (value != null) {
+      subSamples.push(value);
+      sampledType = valueType;
+    } else {
+      sampledType = sampledType ?? valueType;
+    }
   }
+  res.valueType = sampledType;
 
   if (res.type === 'object') {
     res.value = mergeDeep(res.value || {}, ...subSamples.filter(sample => typeof sample === 'object'));
